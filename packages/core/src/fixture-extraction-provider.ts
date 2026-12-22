@@ -4,7 +4,8 @@ import type {
   ExtractionRequest,
 } from "./extraction-provider.js";
 import { ProviderUnavailableError } from "./extraction-provider.js";
-import { fixtureEnvelopeFor } from "./fixtures/index.js";
+import { MALFORMED_ENVELOPE, fixtureEnvelopeFor } from "./fixtures/index.js";
+import { sleep } from "./retry.js";
 import { seededLatencyMs } from "./seeded-random.js";
 
 export const FIXTURE_PROVIDER_NAME = "fixture-mock";
@@ -19,14 +20,9 @@ export const DEFAULT_PROVIDER_CONFIG: ExtractionProviderConfig = {
   latencyMs: { min: 450, max: 1_200 },
 };
 
-const sleep = (ms: number): Promise<void> =>
-  ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
-
-const isUnavailable = (config: ExtractionProviderConfig, disclosureId: string): boolean => {
-  const targets = config.failures?.unavailableFor ?? [];
-
-  return targets.includes("*") || targets.includes(disclosureId);
-};
+/** `"*"` names every Disclosure; otherwise the list names them one by one. */
+const targets = (ids: readonly string[] | undefined, disclosureId: string): boolean =>
+  ids !== undefined && (ids.includes("*") || ids.includes(disclosureId));
 
 /**
  * The fixture-backed mock, the one `ExtractionProvider` that ships. A seeded
@@ -43,13 +39,24 @@ export const createFixtureExtractionProvider = (
   name: FIXTURE_PROVIDER_NAME,
 
   async extract({ disclosure, attempt }: ExtractionRequest): Promise<unknown> {
-    await sleep(seededLatencyMs(config.seed, `${disclosure.id}:${attempt}`, config.latencyMs));
+    // Keyed on the Disclosure and the attempt, so a retry draws its own
+    // latency and the whole run replays from the seed alone.
+    const wait = config.wait ?? sleep;
 
-    if (isUnavailable(config, disclosure.id)) {
+    await wait(seededLatencyMs(config.seed, `${disclosure.id}:${attempt}`, config.latencyMs));
+
+    if (targets(config.failures?.unavailableFor, disclosure.id)) {
       throw new ProviderUnavailableError(
         FIXTURE_PROVIDER_NAME,
         `Provider was configured to be unavailable for '${disclosure.id}'`,
       );
+    }
+
+    // Answered on every attempt, not just the first: the failure is
+    // deterministic, so the retries see it too and the run fails out. Nothing
+    // here stops early on noticing that — early-stop is a recorded cut.
+    if (targets(config.failures?.malformedEnvelopeFor, disclosure.id)) {
+      return MALFORMED_ENVELOPE;
     }
 
     return fixtureEnvelopeFor(disclosure.id) ?? scanPastedText(disclosure.text);

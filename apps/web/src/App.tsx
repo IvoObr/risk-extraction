@@ -252,15 +252,19 @@ export const App = () => {
   // Disclosure already on record.
   const isEdited = selected === undefined || selected.text !== text;
 
+  const run = useCallback(() => {
+    void extraction.start({
+      disclosureId: isEdited ? undefined : selected?.id,
+      text,
+    });
+  }, [extraction, isEdited, selected, text]);
+
   const submit = useCallback(
     (event: FormEvent) => {
       event.preventDefault();
-      void extraction.start({
-        disclosureId: isEdited ? undefined : selected?.id,
-        text,
-      });
+      run();
     },
-    [extraction, isEdited, selected, text],
+    [run],
   );
 
   return (
@@ -322,14 +326,23 @@ export const App = () => {
         </form>
 
         <div className="review">
-          <ReviewPanes state={extraction.state} />
+          {/* A failed extraction is retried from here, over the same text: the
+              provider is non-deterministic in principle, so trying again is a
+              real answer and not just a way to see the same error twice. */}
+          <ReviewPanes state={extraction.state} onRetry={run} />
         </div>
       </div>
     </main>
   );
 };
 
-const ReviewPanes = ({ state }: { state: RequestState<Extraction> }) => {
+const ReviewPanes = ({
+  state,
+  onRetry,
+}: {
+  state: RequestState<Extraction>;
+  onRetry: () => void;
+}) => {
   if (state.status === "idle") {
     return <p className="muted">No analysis yet. Pick a disclosure and run one.</p>;
   }
@@ -342,6 +355,9 @@ const ReviewPanes = ({ state }: { state: RequestState<Extraction> }) => {
     );
   }
 
+  // A provider that failed every attempt reaches the screen as a 502 carrying
+  // the shared error body, so the underwriter is told what failed and offered
+  // the retry — never left looking at an empty pane.
   if (state.status === "error") {
     return (
       <div className="error" role="alert">
@@ -353,6 +369,14 @@ const ReviewPanes = ({ state }: { state: RequestState<Extraction> }) => {
             ))}
           </ul>
         ) : null}
+        <p className="muted">
+          The boundary already made three attempts before reporting this.
+        </p>
+        <div className="actions">
+          <button type="button" onClick={onRetry}>
+            Try the extraction again
+          </button>
+        </div>
       </div>
     );
   }
@@ -361,6 +385,9 @@ const ReviewPanes = ({ state }: { state: RequestState<Extraction> }) => {
 
   return (
     <>
+      {/* The Extraction also carries whatever tier two quarantined, with the
+          reason. The pane that would list it was cut (spec, "Cut from scope":
+          "The rejected-items pane") — the data is in the API response. */}
       <section aria-labelledby="measures-heading">
         <h2 id="measures-heading">Measures</h2>
         {extraction.measures.length === 0 ? (

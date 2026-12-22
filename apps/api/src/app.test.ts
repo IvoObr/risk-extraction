@@ -1,3 +1,4 @@
+import type { ExtractionProvider, ExtractionRequest } from "@workbench/core";
 import {
   ApiErrorSchema,
   DisclosureSchema,
@@ -22,6 +23,7 @@ const app = () =>
 
 const CLEAN_FIXTURE = "disc-clean-debt-schedule";
 const UNVERIFIED_FIXTURE = "disc-quote-absent-from-source";
+const MALFORMED_FIXTURE = "disc-malformed-envelope";
 
 const postJson = (path: string, body: unknown) =>
   app().request(path, {
@@ -401,5 +403,319 @@ describe("GET /extractions/:id/findings", () => {
 
     expect(response.status).toBe(400);
     expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("invalid_request");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Ticket 08: the failure paths. Exercised here rather than in a suite of their
+// own against the pipeline (spec, "Cut from scope") — the mock's failure
+// injection is configurable from outside, so the endpoints that drive the
+// pipeline are the highest seam that can answer these questions.
+// ---------------------------------------------------------------------------
+
+describe("a provider that fails every attempt", () => {
+  it("answers 502 carrying the shared error body", async () => {
+    const failing = createApp({
+      provider: createFixtureExtractionProvider({
+        seed: 1,
+        latencyMs: { min: 0, max: 0 },
+        failures: { unavailableFor: ["*"] },
+      }),
+      retry: { attempts: 3, delayMs: 0 },
+    });
+
+    const response = await failing.request(`/disclosures/${CLEAN_FIXTURE}/extractions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+
+    expect(response.status).toBe(502);
+
+    const body = ApiErrorSchema.parse(await response.json());
+
+    expect(body.error.code).toBe("provider_failed");
+    expect(body.error.message).toContain("unavailable");
+  });
+});
+
+/**
+ * Counts what the boundary asked the provider for. Wrapping the mock rather
+ * than replacing it keeps the failure injection the mock's own.
+ */
+const countingProvider = (inner: ExtractionProvider) => {
+  const attempts: number[] = [];
+
+  return {
+    attempts,
+    provider: {
+      name: inner.name,
+      extract: async (request: ExtractionRequest) => {
+        attempts.push(request.attempt);
+
+        return inner.extract(request);
+      },
+    } satisfies ExtractionProvider,
+  };
+};
+
+describe("the retry policy", () => {
+  it("makes three attempts at one fixed delay, with no backoff and no jitter", async () => {
+    const counted = countingProvider(
+      createFixtureExtractionProvider({
+        seed: 1,
+        latencyMs: { min: 0, max: 0 },
+        failures: { unavailableFor: ["*"] },
+      }),
+    );
+    // The delays are recorded rather than slept: the assertion is that they are
+    // two identical waits, which is what "fixed delay, no backoff, no jitter"
+    // means, and a timed assertion could not tell those apart.
+    const delays: number[] = [];
+
+    const response = await createApp({
+      provider: counted.provider,
+      retry: {
+        attempts: 3,
+        delayMs: 200,
+        wait: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    }).request(`/disclosures/${CLEAN_FIXTURE}/extractions`, { method: "POST" });
+
+    expect(response.status).toBe(502);
+    expect(counted.attempts).toEqual([1, 2, 3]);
+    expect(delays).toEqual([200, 200]);
+  });
+});
+
+describe("a structurally invalid envelope", () => {
+  it("is retried to the attempt limit and then fails with 502, naming what was wrong", async () => {
+    const counted = countingProvider(
+      createFixtureExtractionProvider({ seed: 1, latencyMs: { min: 0, max: 0 } }),
+    );
+
+    const response = await createApp({
+      provider: counted.provider,
+      retry: { attempts: 3, delayMs: 0 },
+    }).request(`/disclosures/${MALFORMED_FIXTURE}/extractions`, { method: "POST" });
+
+    expect(response.status).toBe(502);
+    expect(counted.attempts).toEqual([1, 2, 3]);
+
+    const body = ApiErrorSchema.parse(await response.json());
+
+    expect(body.error.code).toBe("provider_failed");
+    expect(body.error.message).toContain("invalid envelope");
+    expect(body.error.details?.join("; ")).toContain("measures");
+  });
+});
+
+describe("failure injection", () => {
+  it("summons a malformed envelope for a Disclosure that otherwise extracts cleanly", async () => {
+    // What a walkthrough does: point the mock at the fixture that works and
+    // make it fail, with no code change and nothing left to chance.
+    const response = await createApp({
+      provider: createFixtureExtractionProvider({
+        seed: 1,
+        latencyMs: { min: 0, max: 0 },
+        failures: { malformedEnvelopeFor: ["*"] },
+      }),
+      retry: { attempts: 3, delayMs: 0 },
+    }).request(`/disclosures/${CLEAN_FIXTURE}/extractions`, { method: "POST" });
+
+    expect(response.status).toBe(502);
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("provider_failed");
+  });
+
+  it("leaves a Disclosure the configuration does not name extracting normally", async () => {
+    const response = await createApp({
+      provider: createFixtureExtractionProvider({
+        seed: 1,
+        latencyMs: { min: 0, max: 0 },
+        failures: { unavailableFor: ["disc-some-other-disclosure"] },
+      }),
+      retry: { attempts: 3, delayMs: 0 },
+    }).request(`/disclosures/${CLEAN_FIXTURE}/extractions`, { method: "POST" });
+
+    expect(response.status).toBe(201);
+  });
+});
+
+/**
+ * A provider answering with a structurally valid envelope whose second item is
+ * not a Measure: the figure is a string and the Evidence is missing. No fixture
+ * carries this — the corpus is four Disclosures and the mock's paste scan
+ * states nothing it cannot cite — so the case is injected as a provider, which
+ * is what the interface is for.
+ */
+const oneBadItemProvider: ExtractionProvider = {
+  name: "one-bad-item",
+  extract: () =>
+    Promise.resolve({
+      schemaVersion: 1,
+      measures: [
+        {
+          kind: "total-debt",
+          period: "FY2024",
+          value: { amount: 420, unit: "usd-millions" },
+          evidence: { quote: "total debt of $420.0 million", startOffset: 70, endOffset: 98 },
+        },
+        { kind: "ebitda", period: "FY2024", value: { amount: "96.4 million" } },
+        {
+          kind: "interest-expense",
+          period: "FY2024",
+          value: { amount: 31.5, unit: "usd-millions" },
+          evidence: {
+            quote: "interest expense for the same period was $31.5 million",
+            startOffset: 289,
+            endOffset: 342,
+          },
+        },
+      ],
+    }),
+};
+
+describe("an envelope carrying one invalid item", () => {
+  it("is a success: the rest is intact and the bad item is quarantined with its reason", async () => {
+    const counted = countingProvider(oneBadItemProvider);
+
+    const response = await createApp({
+      provider: counted.provider,
+      retry: { attempts: 3, delayMs: 0 },
+    }).request(`/disclosures/${CLEAN_FIXTURE}/extractions`, { method: "POST" });
+
+    // An Extraction the pipeline produced is a success, not an error, however
+    // much of it was quarantined.
+    expect(response.status).toBe(201);
+
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    expect(extraction.measures.map((measure) => measure.kind)).toEqual([
+      "total-debt",
+      "interest-expense",
+    ]);
+
+    expect(extraction.quarantined).toHaveLength(1);
+    expect(extraction.quarantined[0]?.itemKind).toBe("measure");
+    expect(extraction.quarantined[0]?.reason).toContain("value");
+
+    // An item rejection is not transient and must never cost an attempt.
+    expect(counted.attempts).toEqual([1]);
+  });
+
+  it("keeps the surviving ids keyed on the envelope position, so they do not shift", async () => {
+    const response = await createApp({
+      provider: oneBadItemProvider,
+      retry: { attempts: 3, delayMs: 0 },
+    }).request(`/disclosures/${CLEAN_FIXTURE}/extractions`, { method: "POST" });
+
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    // Positions 1 and 3 survive; the quarantined item holds the id position 2
+    // would have had, so a Correction cannot be aimed at it by accident.
+    expect(extraction.measures.map((measure) => measure.id)).toEqual([
+      `${extraction.id}-m1`,
+      `${extraction.id}-m3`,
+    ]);
+    expect(extraction.quarantined[0]?.id).toBe(`${extraction.id}-m2`);
+  });
+
+  it("serves the quarantined items back with the stored Extraction", async () => {
+    const app = createApp({ provider: oneBadItemProvider, retry: { attempts: 3, delayMs: 0 } });
+    const created = ExtractionSchema.parse(
+      await (
+        await app.request(`/disclosures/${CLEAN_FIXTURE}/extractions`, { method: "POST" })
+      ).json(),
+    );
+
+    const fetched = await app.request(`/extractions/${created.id}`);
+
+    expect(ExtractionSchema.parse(await fetched.json()).quarantined).toEqual(created.quarantined);
+  });
+});
+
+describe("the mock's seed", () => {
+  /**
+   * Runs one extraction over the malformed fixture and reports the latencies
+   * the mock injected. The delays are recorded rather than slept, so the run
+   * uses the dev latency range without the suite waiting on it.
+   *
+   * The malformed fixture is used because it exhausts the retries, which is the
+   * longest run the mock has: three attempts, three latency draws.
+   */
+  const latenciesUnder = async (seed: number): Promise<number[]> => {
+    const latencies: number[] = [];
+    const app = createApp({
+      provider: createFixtureExtractionProvider({
+        seed,
+        latencyMs: { min: 450, max: 1_200 },
+        wait: async (ms) => {
+          latencies.push(ms);
+        },
+      }),
+      retry: { attempts: 3, delayMs: 0 },
+    });
+
+    const response = await app.request(`/disclosures/${MALFORMED_FIXTURE}/extractions`, {
+      method: "POST",
+    });
+
+    expect(response.status).toBe(502);
+
+    return latencies;
+  };
+
+  it("reproduces the same run: the same seed injects the same latencies in the same order", async () => {
+    const first = await latenciesUnder(4);
+
+    expect(first).toHaveLength(3);
+    expect(await latenciesUnder(4)).toEqual(first);
+  });
+
+  it("gives a different run under a different seed", async () => {
+    expect(await latenciesUnder(4)).not.toEqual(await latenciesUnder(5));
+  });
+});
+
+describe("an envelope carrying one invalid Covenant", () => {
+  it("quarantines it in the same list as a rejected Measure, keyed on its own index", async () => {
+    const counted = countingProvider({
+      name: "one-bad-covenant",
+      extract: () =>
+        Promise.resolve({
+          schemaVersion: 1,
+          measures: [],
+          covenants: [
+            {
+              subject: "net-leverage-ratio",
+              comparator: "at-most",
+              threshold: "4.50x",
+              testedEvery: "quarterly",
+              evidence: { quote: "a net leverage ratio of not more than 4.50x", startOffset: 0, endOffset: 42 },
+            },
+          ],
+        }),
+    });
+
+    const response = await createApp({
+      provider: counted.provider,
+      retry: { attempts: 3, delayMs: 0 },
+    }).request(`/disclosures/${CLEAN_FIXTURE}/extractions`, { method: "POST" });
+
+    expect(response.status).toBe(201);
+
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    expect(extraction.covenants).toEqual([]);
+    expect(extraction.quarantined).toEqual([
+      {
+        id: `${extraction.id}-c1`,
+        itemKind: "covenant",
+        reason: "threshold: Invalid input: expected number, received string",
+      },
+    ]);
+    expect(counted.attempts).toEqual([1]);
   });
 });

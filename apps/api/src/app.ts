@@ -1,6 +1,9 @@
-import type { ExtractionProvider } from "@workbench/core";
+import type { ApiError, ExtractionProvider, RetryPolicy } from "@workbench/core";
 import {
   CreateDisclosureSchema,
+  DEFAULT_RETRY_POLICY,
+  InvalidEnvelopeError,
+  ProviderUnavailableError,
   apiError,
   createDisclosure,
   createFixtureExtractionProvider,
@@ -27,7 +30,34 @@ export interface AppOptions {
    * configured to fail.
    */
   readonly provider?: ExtractionProvider;
+  /**
+   * The retry policy the extraction boundary runs under. Defaults to three
+   * attempts at a fixed delay; tests inject a policy that records the delay
+   * instead of sleeping it.
+   */
+  readonly retry?: RetryPolicy;
 }
+
+/**
+ * A provider that failed out is the service's upstream failing, not the
+ * request being wrong: 502, carrying the shared error body. An invalid
+ * envelope names what was wrong with it in `details`, because that is the
+ * signal an operator needs about extraction quality.
+ *
+ * Anything else is left to `onError` — a bug here should read as a 500, not be
+ * blamed on the provider.
+ */
+const providerFailure = (error: unknown): ApiError | undefined => {
+  if (error instanceof InvalidEnvelopeError) {
+    return apiError("provider_failed", error.message, error.details);
+  }
+
+  if (error instanceof ProviderUnavailableError) {
+    return apiError("provider_failed", error.message);
+  }
+
+  return undefined;
+};
 
 /**
  * Builds the API service as a fetch handler, so tests can inject requests
@@ -38,7 +68,10 @@ export interface AppOptions {
  * them as strictly as it parses successes. Endpoints arrive with the ticket
  * that needs them: Corrections and `?raw=true` with ticket 06.
  */
-export const createApp = ({ provider = createFixtureExtractionProvider() }: AppOptions = {}) => {
+export const createApp = ({
+  provider = createFixtureExtractionProvider(),
+  retry = DEFAULT_RETRY_POLICY,
+}: AppOptions = {}) => {
   const app = new Hono();
 
   app.get("/health", (c) => c.json({ status: "ok" }));
@@ -79,11 +112,22 @@ export const createApp = ({ provider = createFixtureExtractionProvider() }: AppO
       return c.json(apiError("not_found", `No Disclosure with id '${id}'`), 404);
     }
 
-    // Ticket 08 wraps this in the retry policy and answers 502 when the
-    // provider fails out; until then a provider failure is an internal error.
-    const extraction = await runExtraction({ disclosure, provider });
+    // An Extraction the pipeline actually produced is a success even when it
+    // carries quarantined items (spec, "API"); only a provider that failed
+    // every attempt is a 502.
+    try {
+      const extraction = await runExtraction({ disclosure, provider, retry });
 
-    return c.json(saveExtraction(extraction), 201);
+      return c.json(saveExtraction(extraction), 201);
+    } catch (error: unknown) {
+      const failure = providerFailure(error);
+
+      if (failure === undefined) {
+        throw error;
+      }
+
+      return c.json(failure, 502);
+    }
   });
 
   app.get("/extractions/:id", (c) => {

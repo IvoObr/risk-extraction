@@ -44,6 +44,9 @@ export {
   ExtractedMeasureItemSchema,
   ExtractionEnvelopeSchema,
   ExtractionSchema,
+  QUARANTINED_ITEM_KINDS,
+  QuarantinedItemKindSchema,
+  QuarantinedItemSchema,
   TEST_FREQUENCIES,
   TestFrequencySchema,
   covenantItemId,
@@ -62,6 +65,8 @@ export type {
   Extraction,
   ExtractionEnvelope,
   ItemValidation,
+  QuarantinedItem,
+  QuarantinedItemKind,
   TestFrequency,
 } from "./extraction.js";
 
@@ -127,6 +132,9 @@ export {
   evaluateRule,
 } from "./rules.js";
 export type { EvaluationInput, Rule } from "./rules.js";
+
+export { DEFAULT_RETRY_POLICY, isTransient, sleep } from "./retry.js";
+export type { RetryPolicy } from "./retry.js";
 
 export { seededDraw, seededLatencyMs } from "./seeded-random.js";
 export type { LatencyRange } from "./seeded-random.js";
