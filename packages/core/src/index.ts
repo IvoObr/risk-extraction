@@ -30,6 +30,14 @@ export type {
   MeasureRef,
 } from "./finding.js";
 
+export {
+  CorrectionRequestSchema,
+  CorrectionSchema,
+  reduceCorrections,
+  suppliedMeasureId,
+} from "./correction.js";
+export type { Correction, CorrectionRequest, SupplyCorrection } from "./correction.js";
+
 export { ApiErrorCodeSchema, ApiErrorSchema, apiError, validationDetails } from "./errors.js";
 export type { ApiError, ApiErrorCode } from "./errors.js";
 
