@@ -454,9 +454,12 @@ Stated here rather than left for a reviewer to find.
 Heavily, and throughout. The brief asks for this to be disclosed and for the
 conversation log to be attached; both are in this repository.
 
-**[`docs/ai-session-log.md`](docs/ai-session-log.md)** is the design session,
-distilled from Claude Code transcript
-`7b88baea-e490-4561-9879-b378d931df42`. It is the log the brief asks for. Every
+**[`docs/transcripts/`](docs/transcripts/)** holds the raw Claude Code
+transcripts for both sessions — the design session and the implementation
+session — as JSONL, with a readable Markdown rendering beside them.
+
+**[`docs/ai-session-log.md`](docs/ai-session-log.md)** is a written distillation
+of the design session, transcript `7b88baea-e490-4561-9879-b378d931df42`. Every
 decision in it predates the code that implements it: at the point that session
 ended the repository contained the brief, `GLOSSARY.md`, the five ADRs, the spec
 and nine tickets — and no `package.json`, no schemas, no rules, no API and no web
@@ -468,10 +471,16 @@ Specifically:
   interview — four rounds, twenty questions, each one posed as explicit
   alternatives with a recommendation and a reason. `GLOSSARY.md` and the ADRs were
   written as the answers landed, before the next round was asked, so they could
-  not drift.
+  not drift. **The recommendation was accepted on all twenty**; the decision taken
+  against advice was scope, held at ~6.5h against a costed ~11.75h, in §5.
 - **Implementation** was done ticket by ticket from those nine tickets, in
-  dependency order, one commit per vertical slice. The commit history is the
-  ticket order.
+  dependency order, one commit per vertical slice — but **not** in a single line.
+  Tickets 03, 04, 05 and 08 were built concurrently on branches of their own,
+  which left five merge commits and interleaved those four slices in the history.
+  The design session had considered running tickets in parallel and declined it
+  for exactly that reason; the build did it anyway. Both halves are recorded in
+  the [postscript to §8](docs/ai-session-log.md#postscript--point-3-did-not-survive-the-build)
+  of the log.
 - **The scope arithmetic** — including two effort estimates that were wrong and
   were retracted — is in §5 of the log. The decision to hold ~6.5h was taken
   against the recommendation on the record.
@@ -492,12 +501,12 @@ repository is that URL:
 
 | Deliverable | Where |
 | --- | --- |
-| Full TypeScript solution, clean commit history | This repository. One commit per vertical slice, in ticket order. |
+| Full TypeScript solution, clean commit history | This repository. One commit per vertical slice; four of the nine slices were built concurrently, so the history carries five merge commits rather than running flat. See [Where AI assistance was used](#where-ai-assistance-was-used). |
 | Functional TypeScript web UI — submit filings, view risk signals with citations, record human-in-the-loop feedback | `apps/web` (Vite + React 19). `npm run dev`, then <http://localhost:5173>. |
 | TypeScript backend exposing REST endpoints for ingestion, schema-validated extraction and rule evaluation | `apps/api` (Hono) over `packages/core`. See [API](#api). |
 | README with instructions for running both services, executing tests, and notes on architectural trade-offs | This file. |
 | Notes on where AI assistants were used | [Where AI assistance was used](#where-ai-assistance-was-used). |
-| The conversation log with the AI assistant | [`docs/ai-session-log.md`](docs/ai-session-log.md). |
+| The conversation log with the AI assistant | [`docs/transcripts/`](docs/transcripts/) — both sessions, raw and rendered. [`docs/ai-session-log.md`](docs/ai-session-log.md) is the written distillation of the design session. |
 
 Supporting material: [`GLOSSARY.md`](GLOSSARY.md) for the domain vocabulary,
 [`docs/adr/`](docs/adr/) for the five decisions, and
