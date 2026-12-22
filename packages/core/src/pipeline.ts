@@ -1,5 +1,6 @@
 import type { Disclosure } from "./disclosure.js";
 import { validationDetails } from "./errors.js";
+import { verifyEvidence } from "./evidence.js";
 import type { Extraction } from "./extraction.js";
 import { measureItemId, parseEnvelope, validateMeasureItem } from "./extraction.js";
 import type { ExtractionProvider } from "./extraction-provider.js";
@@ -28,9 +29,8 @@ export interface RunExtractionOptions {
  *   flag of `InvalidEnvelopeError` and `ProviderUnavailableError`, and retains
  *   the item-level rejections as quarantined items on the Extraction. A
  *   rejection never retries: it is not transient.
- * - ticket 03 verifies each Evidence against the Disclosure text here, once the
- *   item is valid and before it enters the Extraction.
- * - ticket 04 validates `envelope.covenants` alongside the measures.
+ * - ticket 04 validates `envelope.covenants` alongside the measures, and
+ *   verifies their Evidence with the same `verifyEvidence` call.
  */
 export const runExtraction = async ({
   disclosure,
@@ -58,10 +58,15 @@ export const runExtraction = async ({
 
     const { evidence, ...rest } = validated.item;
 
+    // The claim is checked against the Disclosure here, between validation and
+    // the Extraction, so nothing downstream can hold Evidence that was never
+    // checked. A claim the text does not bear out is kept and marked
+    // unverified, not dropped: a wrong citation is something an underwriter
+    // needs to see.
     measures.push({
       ...rest,
       id: measureItemId(extractionId, index),
-      provenance: { source: "disclosure", evidence },
+      provenance: { source: "disclosure", evidence: verifyEvidence(evidence, disclosure.text) },
     });
   });
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { EvidenceSchema } from "./evidence.js";
+import { EvidenceClaimSchema } from "./evidence.js";
 import { MeasureKindSchema, MeasureSchema, MeasureValueSchema, PeriodSchema } from "./measure.js";
 
 /** The envelope contract this core speaks; a provider announcing another is unusable. */
@@ -28,13 +28,15 @@ export const parseEnvelope = (raw: unknown) => ExtractionEnvelopeSchema.safePars
 /**
  * A Measure as a provider states it: no id, because ids are minted at
  * extraction time, and always with Evidence, because a provider has no standing
- * to assert a figure no passage supports (ADR 0005).
+ * to assert a figure no passage supports (ADR 0005). The Evidence is a claim:
+ * the provider states the quote and where it sits, and the pipeline is what
+ * decides whether the Disclosure bears that out.
  */
 export const ExtractedMeasureItemSchema = z.strictObject({
   kind: MeasureKindSchema,
   period: PeriodSchema,
   value: MeasureValueSchema,
-  evidence: EvidenceSchema,
+  evidence: EvidenceClaimSchema,
 });
 
 export type ExtractedMeasureItem = z.infer<typeof ExtractedMeasureItemSchema>;

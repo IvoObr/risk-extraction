@@ -19,6 +19,7 @@ const app = () =>
   });
 
 const CLEAN_FIXTURE = "disc-clean-debt-schedule";
+const UNVERIFIED_FIXTURE = "disc-quote-absent-from-source";
 
 const postJson = (path: string, body: unknown) =>
   app().request(path, {
@@ -158,6 +159,45 @@ describe("POST /disclosures/:id/extractions", () => {
         expect(text.slice(startOffset, endOffset)).toBe(quote);
       }
     }
+  });
+
+  it("marks Evidence the Disclosure supports as verified", async () => {
+    const response = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    for (const measure of extraction.measures) {
+      if (measure.provenance.source === "disclosure") {
+        expect(measure.provenance.evidence.verification).toEqual({ verified: true });
+      }
+    }
+  });
+
+  it("keeps a Measure whose Evidence cannot be confirmed, marked unverified", async () => {
+    const response = await postJson(`/disclosures/${UNVERIFIED_FIXTURE}/extractions`, {});
+
+    expect(response.status).toBe(201);
+
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    // The item is kept, not dropped: all three Measures the envelope states are
+    // here, and only the citations that fail are marked unverified.
+    expect(extraction.measures.map((measure) => measure.kind)).toEqual([
+      "total-debt",
+      "ebitda",
+      "interest-expense",
+    ]);
+
+    const verification = extraction.measures.map((measure) =>
+      measure.provenance.source === "disclosure"
+        ? measure.provenance.evidence.verification
+        : undefined,
+    );
+
+    expect(verification).toEqual([
+      { verified: true },
+      { verified: false, reason: "quote-not-at-offsets" },
+      { verified: false, reason: "offsets-outside-disclosure" },
+    ]);
   });
 
   it("answers 404 for a Disclosure that does not exist", async () => {
