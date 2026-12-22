@@ -21,9 +21,14 @@ one Disclosure.
 _Avoid_: result, parse, output, analysis
 
 **Measure**:
-An observed financial quantity attributed to a period, such as total debt or
-EBITDA.
+A financial quantity attributed to a period, such as total debt or EBITDA,
+either drawn from a Disclosure or supplied by an underwriter.
 _Avoid_: metric, figure, value, field
+
+**Provenance**:
+Where a Measure came from: drawn from a Disclosure, in which case it carries
+Evidence, or supplied by an underwriter, in which case no passage supports it.
+_Avoid_: origin, source, author
 
 **Covenant**:
 An obligation disclosed by the borrower that binds a financial quantity to a
@@ -56,3 +61,8 @@ _Avoid_: risk signal, flag, alert, violation, red flag
 The verdict of a Finding whose rule could not reach a conclusion because the
 Measures it depends on were absent, as distinct from a borrower found compliant.
 _Avoid_: unknown, n/a, inconclusive, skipped
+
+**Headroom**:
+The margin between a Measure and the threshold of a Covenant that governs it:
+how far the borrower is from breaching a term they disclosed themselves.
+_Avoid_: slack, buffer, margin, cushion
