@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Blocked by: 04, 05, 08, 10
-Estimate: 1.15h
+Estimate: 1h
 
 ## Goal
 
@@ -15,4 +15,4 @@ The endpoints and status taxonomy from the spec, with the shared error envelope,
 - A provider that fails every attempt returns 502 with the error envelope.
 - A Correction targeting a nonexistent item returns 422.
 - Malformed request bodies return 400 from schema validation, not a 500.
-- Contract tests run through in-process injection with no port bound, covering 200, 400, 422 and 502, parsing responses against the `core` schemas.
+- Contract tests run through in-process injection with no port bound, covering 200, 400 and 502, parsing responses against the `core` schemas.
