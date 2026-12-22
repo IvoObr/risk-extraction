@@ -12,6 +12,7 @@ import {
   DisclosureSchema,
   ExtractionSchema,
   FindingSchema,
+  validationDetails,
 } from "@workbench/core";
 import { z } from "zod";
 
@@ -64,9 +65,7 @@ const request = async <TParsed>(
   if (!parsed.success) {
     throw new ApiRequestError(
       "The service answered with something this screen cannot read",
-      parsed.error.issues.map(
-        (issue) => `${issue.path.join(".")}: ${issue.message}`,
-      ),
+      validationDetails(parsed.error),
     );
   }
 

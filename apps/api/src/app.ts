@@ -22,6 +22,7 @@ import {
   runExtraction,
   validationDetails,
 } from "@workbench/core";
+import type { Context } from "hono";
 import { Hono } from "hono";
 
 import {
@@ -71,14 +72,6 @@ const providerFailure = (error: unknown): ApiError | undefined => {
 };
 
 /**
- * Builds the API service as a fetch handler, so tests can inject requests
- * in-process without binding a port. `src/main.ts` is the only place that
- * attaches it to a real socket.
- *
- * Failures answer with the shared error body from `core`, so the client parses
- * them as strictly as it parses successes.
- */
-/**
  * The view of an Extraction an underwriter reads and the rules are evaluated
  * against: the immutable base with its Correction log reduced over the top
  * (ADR 0001). Derived on every read rather than stored, so the base and the log
@@ -87,6 +80,22 @@ const providerFailure = (error: unknown): ApiError | undefined => {
 const viewOf = (extraction: Extraction): Extraction =>
   reduceCorrections(extraction, listCorrections(extraction.id));
 
+/**
+ * Three routes hang off an Extraction id, and all three answer the same way
+ * when it names nothing. One place to say so, so the code and the status cannot
+ * drift apart between them.
+ */
+const noSuchExtraction = (c: Context, id: string) =>
+  c.json(apiError("not_found", `No Extraction with id '${id}'`), 404);
+
+/**
+ * Builds the API service as a fetch handler, so tests can inject requests
+ * in-process without binding a port. `src/main.ts` is the only place that
+ * attaches it to a real socket.
+ *
+ * Failures answer with the shared error body from `core`, so the client parses
+ * them as strictly as it parses successes.
+ */
 export const createApp = ({
   provider = createFixtureExtractionProvider(),
   retry = DEFAULT_RETRY_POLICY,
@@ -164,10 +173,7 @@ export const createApp = ({
     const extraction = findExtraction(id);
 
     if (extraction === undefined) {
-      return c.json(
-        apiError("not_found", `No Extraction with id '${id}'`),
-        404,
-      );
+      return noSuchExtraction(c, id);
     }
 
     return c.json(
@@ -188,10 +194,7 @@ export const createApp = ({
     const extraction = findExtraction(id);
 
     if (extraction === undefined) {
-      return c.json(
-        apiError("not_found", `No Extraction with id '${id}'`),
-        404,
-      );
+      return noSuchExtraction(c, id);
     }
 
     const body: unknown = await c.req.json().catch(() => undefined);
@@ -257,10 +260,7 @@ export const createApp = ({
     const extraction = findExtraction(id);
 
     if (extraction === undefined) {
-      return c.json(
-        apiError("not_found", `No Extraction with id '${id}'`),
-        404,
-      );
+      return noSuchExtraction(c, id);
     }
 
     const name = c.req.query("policy");

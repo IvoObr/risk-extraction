@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { validationDetails } from "./errors.js";
 import { EvidenceClaimSchema, EvidenceSchema } from "./evidence.js";
 import { MeasureKindSchema, MeasureSchema, MeasureValueSchema, PeriodSchema } from "./measure.js";
 
@@ -114,13 +115,9 @@ export type ItemValidation<TItem> =
   | { readonly ok: true; readonly item: TItem }
   | { readonly ok: false; readonly reason: string };
 
+/** A quarantined item carries one reason, so the issues are joined into one. */
 const describeFailure = (error: z.ZodError): string =>
-  error.issues
-    .map((issue) => {
-      const path = issue.path.join(".");
-      return path === "" ? issue.message : `${path}: ${issue.message}`;
-    })
-    .join("; ");
+  validationDetails(error).join("; ");
 
 /** Validates one item against a schema, reporting why rather than throwing. */
 export const validateItem = <TItem>(

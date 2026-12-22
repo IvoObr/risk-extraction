@@ -52,9 +52,19 @@ export const apiError = (
       : { code, message, details: [...details] },
 });
 
-/** Renders a validation failure as the `details` list of an error body. */
+/**
+ * Renders a validation failure as one line per issue, each naming the path it
+ * was raised at — `measures.0.value.unit: ...` — and nothing but the message
+ * where the failure is the whole value.
+ *
+ * The one renderer. It is the `details` list of an API error body, the reason
+ * on a quarantined item, and what the web client shows when a response does not
+ * parse; all three read a Zod issue the same way, and three copies of this drift
+ * into three different shapes of the same line.
+ */
 export const validationDetails = (error: z.ZodError): readonly string[] =>
   error.issues.map((issue) => {
     const path = issue.path.join(".");
+
     return path === "" ? issue.message : `${path}: ${issue.message}`;
   });
