@@ -1,14 +1,12 @@
-# Workspace skeleton
+# 01: Workspace skeleton
 
-Status: ready-for-agent
-Estimate: 0.4h
+**What to build:** Nothing an underwriter can see: this is the prefactor every other ticket is blocked on. A three-workspace project — domain core, API service, web app — that installs, typechecks, tests and runs from a clean clone.
 
-## Goal
+**Blocked by:** None (can start immediately)
 
-npm workspaces with `packages/core`, `apps/api`, `apps/web`. Shared tsconfig base, Vitest at the root, working `npm test` and `npm dev` scripts.
+**Status:** ready-for-agent
 
-## Acceptance criteria
-
-- `npm install` from a clean clone succeeds with no native build step.
-- `npm test` runs and passes.
-- `apps/web` and `apps/api` both import a symbol from `packages/core` and typecheck.
+- [ ] `npm install` succeeds from a clean clone with no native build step
+- [ ] `npm test` runs and passes
+- [ ] The API service and the web app each import a symbol from the domain core and typecheck
+- [ ] One command starts both the API service and the web app
