@@ -1,4 +1,8 @@
-export { CreateDisclosureSchema, DisclosureSchema, createDisclosure } from "./disclosure.js";
+export {
+  CreateDisclosureSchema,
+  DisclosureSchema,
+  createDisclosure,
+} from "./disclosure.js";
 export type { CreateDisclosure, Disclosure } from "./disclosure.js";
 
 export {
@@ -36,9 +40,19 @@ export {
   reduceCorrections,
   suppliedMeasureId,
 } from "./correction.js";
-export type { Correction, CorrectionRequest, SupplyCorrection } from "./correction.js";
+export type {
+  Correction,
+  CorrectionRequest,
+  ReplaceCorrection,
+  SupplyCorrection,
+} from "./correction.js";
 
-export { ApiErrorCodeSchema, ApiErrorSchema, apiError, validationDetails } from "./errors.js";
+export {
+  ApiErrorCodeSchema,
+  ApiErrorSchema,
+  apiError,
+  validationDetails,
+} from "./errors.js";
 export type { ApiError, ApiErrorCode } from "./errors.js";
 
 export {
@@ -78,7 +92,10 @@ export type {
   TestFrequency,
 } from "./extraction.js";
 
-export { InvalidEnvelopeError, ProviderUnavailableError } from "./extraction-provider.js";
+export {
+  InvalidEnvelopeError,
+  ProviderUnavailableError,
+} from "./extraction-provider.js";
 export type {
   ExtractionProvider,
   ExtractionProviderConfig,
@@ -92,7 +109,12 @@ export {
   createFixtureExtractionProvider,
 } from "./fixture-extraction-provider.js";
 
-export { disclosureFixtures, fixtureDisclosures, fixtureEnvelopeFor, spanOf } from "./fixtures/index.js";
+export {
+  disclosureFixtures,
+  fixtureDisclosures,
+  fixtureEnvelopeFor,
+  spanOf,
+} from "./fixtures/index.js";
 export type { DisclosureFixture } from "./fixtures/index.js";
 
 export { mintId } from "./ids.js";
@@ -130,7 +152,12 @@ export {
   policyRef,
   riskPolicies,
 } from "./risk-policy.js";
-export type { PolicyRef, RiskPolicy, RuleId, Threshold } from "./risk-policy.js";
+export type {
+  PolicyRef,
+  RiskPolicy,
+  RuleId,
+  Threshold,
+} from "./risk-policy.js";
 
 export {
   INTEREST_COVERAGE_RULE,

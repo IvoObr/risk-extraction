@@ -22,20 +22,34 @@ const supplyFields = {
   suppliedBy: z.string().min(1),
 };
 
-/*
- * Ticket 07 adds `replace` here as a sibling of `supplyFields`: a variant
- * discriminated on the same `kind` field, targeting an item id minted at
- * extraction time rather than a `MeasureRef`, because the item it corrects
- * already exists. Adding it means declaring its fields beside these and
- * listing the variant in both unions below; nothing else in this file changes,
- * and `reduceCorrections` grows one more case in its switch.
+/**
+ * A `replace` Correction: an underwriter overriding a figure the Extraction
+ * already states, because the model read it wrong.
+ *
+ * It targets an item id minted at extraction time rather than a `MeasureRef`,
+ * because the item it corrects already exists and naming it by id is what makes
+ * the override unambiguous — two Measures of the same kind and period could not
+ * be told apart otherwise. The id also lets the service answer 422 for a target
+ * the Extraction does not hold, which a kind-and-period target could not
+ * distinguish from a figure that is simply absent.
  *
  * The `flag` kind is cut from scope (spec, "Cut from scope"): `replace` and
  * `supply` carry the review loop.
  */
+const replaceFields = {
+  kind: z.literal("replace"),
+  /** The Measure being overridden, by the id it was minted with. */
+  targetId: z.string().min(1),
+  value: MeasureValueSchema,
+  /** Who overrode it. The item keeps its Provenance; this names the judgement. */
+  correctedBy: z.string().min(1),
+};
 
 /** What `POST /extractions/:id/corrections` accepts: the judgement, without the bookkeeping. */
-export const CorrectionRequestSchema = z.discriminatedUnion("kind", [z.strictObject(supplyFields)]);
+export const CorrectionRequestSchema = z.discriminatedUnion("kind", [
+  z.strictObject(supplyFields),
+  z.strictObject(replaceFields),
+]);
 
 export type CorrectionRequest = z.infer<typeof CorrectionRequestSchema>;
 
@@ -51,16 +65,19 @@ const recordFields = {
  * own.
  *
  * A discriminated union rather than a bag of optional fields: `supply` targets
- * a kind and period and `replace` (ticket 07) targets an item id, so no single
+ * a kind and period and `replace` targets an item id, so no single
  * target field could be typed honestly.
  */
 export const CorrectionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...recordFields, ...supplyFields }),
+  z.strictObject({ ...recordFields, ...replaceFields }),
 ]);
 
 export type Correction = z.infer<typeof CorrectionSchema>;
 
 export type SupplyCorrection = Extract<Correction, { kind: "supply" }>;
+
+export type ReplaceCorrection = Extract<Correction, { kind: "replace" }>;
 
 /**
  * The id of the Measure a `supply` creates, derived from the Correction that
@@ -68,7 +85,8 @@ export type SupplyCorrection = Extract<Correction, { kind: "supply" }>;
  * twice has to yield an identical view, and a freshly minted id would make two
  * reductions differ in the one field a reviewer uses to refer to the figure.
  */
-export const suppliedMeasureId = (correctionId: string): string => `${correctionId}-m`;
+export const suppliedMeasureId = (correctionId: string): string =>
+  `${correctionId}-m`;
 
 const suppliedMeasure = (correction: SupplyCorrection): Measure => ({
   id: suppliedMeasureId(correction.id),
@@ -98,26 +116,47 @@ export const reduceCorrections = (
   base: Extraction,
   corrections: readonly Correction[],
 ): Extraction => {
-  const measures = corrections.reduce<readonly Measure[]>((applied, correction) => {
-    switch (correction.kind) {
-      case "supply": {
-        // A supplied Measure supersedes any Measure already standing for that
-        // kind and period: the log is read in order, so the latest judgement is
-        // the one in force. In practice an underwriter is only prompted to
-        // supply a Measure a rule could not find, so there is usually nothing
-        // to supersede; correcting a figure the filing did state is `replace`,
-        // which targets the item by id and is ticket 07's.
-        const ref = correction.target;
+  const measures = corrections.reduce<readonly Measure[]>(
+    (applied, correction) => {
+      switch (correction.kind) {
+        case "supply": {
+          // A supplied Measure supersedes any Measure already standing for that
+          // kind and period: the log is read in order, so the latest judgement is
+          // the one in force. In practice an underwriter is only prompted to
+          // supply a Measure a rule could not find, so there is usually nothing
+          // to supersede; correcting a figure the filing did state is `replace`,
+          // which targets the item by id instead.
+          const ref = correction.target;
 
-        return [
-          ...applied.filter(
-            (measure) => !(measure.kind === ref.kind && measure.period === ref.period),
-          ),
-          suppliedMeasure(correction),
-        ];
+          return [
+            ...applied.filter(
+              (measure) =>
+                !(measure.kind === ref.kind && measure.period === ref.period),
+            ),
+            suppliedMeasure(correction),
+          ];
+        }
+
+        case "replace": {
+          // Only the value moves. The item keeps its Provenance — the model's
+          // claim and the Evidence behind it are what the underwriter is
+          // disagreeing with, and discarding them would discard the disagreement
+          // (ADR 0001, ADR 0005). The figure the model produced stays retrievable
+          // in the base Extraction, which this never writes to.
+          //
+          // A target the Extraction does not hold changes nothing here: the
+          // reduction stays total over any log, and rejecting such a Correction
+          // before it is ever appended is the service's job (422).
+          return applied.map((measure) =>
+            measure.id === correction.targetId
+              ? { ...measure, value: correction.value }
+              : measure,
+          );
+        }
       }
-    }
-  }, base.measures);
+    },
+    base.measures,
+  );
 
   return { ...base, measures: [...measures] };
 };

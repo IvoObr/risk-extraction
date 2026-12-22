@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Correction } from "./correction.js";
-import { reduceCorrections } from "./correction.js";
+import { reduceCorrections, suppliedMeasureId } from "./correction.js";
 import type { Extraction } from "./extraction.js";
 import { restsOnSuppliedMeasure } from "./finding.js";
 import type { Measure, MeasureKind } from "./measure.js";
@@ -13,7 +13,11 @@ import { evaluate } from "./rules.js";
  * the shape of fixture 2, written out here because the reducer is a pure
  * function of an Extraction and a log and should be exercised as one.
  */
-const extracted = (kind: MeasureKind, amount: number, index: number): Measure => ({
+const extracted = (
+  kind: MeasureKind,
+  amount: number,
+  index: number,
+): Measure => ({
   id: `ext-000001-m${String(index)}`,
   kind,
   period: "FY2024",
@@ -34,7 +38,10 @@ const baseExtraction = (): Extraction => ({
   disclosureId: "disc-ebitda-never-stated",
   createdAt: "2025-01-01T00:00:00.000Z",
   provider: { name: "fixture-mock" },
-  measures: [extracted("total-debt", 380, 1), extracted("interest-expense", 24, 2)],
+  measures: [
+    extracted("total-debt", 380, 1),
+    extracted("interest-expense", 24, 2),
+  ],
   covenants: [],
   quarantined: [],
 });
@@ -55,7 +62,10 @@ describe("reducing a supply Correction over an Extraction", () => {
     const ebitda = view.measures.find((measure) => measure.kind === "ebitda");
 
     expect(ebitda?.value).toEqual({ amount: 95, unit: "usd-millions" });
-    expect(ebitda?.provenance).toEqual({ source: "underwriter", suppliedBy: "underwriter" });
+    expect(ebitda?.provenance).toEqual({
+      source: "underwriter",
+      suppliedBy: "underwriter",
+    });
   });
 
   it("leaves the base Extraction exactly as the pipeline produced it", () => {
@@ -89,8 +99,13 @@ describe("reducing a supply Correction over an Extraction", () => {
       supplyEbitda(88, "corr-000002"),
     ]);
 
-    expect(view.measures.filter((measure) => measure.kind === "ebitda")).toEqual([
-      expect.objectContaining({ id: "corr-000002-m", value: { amount: 88, unit: "usd-millions" } }),
+    expect(
+      view.measures.filter((measure) => measure.kind === "ebitda"),
+    ).toEqual([
+      expect.objectContaining({
+        id: "corr-000002-m",
+        value: { amount: 88, unit: "usd-millions" },
+      }),
     ]);
   });
 
@@ -129,14 +144,19 @@ describe("a supply Correction against the rule that could not reach a verdict", 
     // 380 over 95 is 4.00x — under veritas-standard-v1's 4.50x ceiling.
     const view = reduceCorrections(baseExtraction(), [supplyEbitda(95)]);
 
-    expect(leverageOf(view.measures)).toMatchObject({ verdict: "compliant", ratio: 4 });
+    expect(leverageOf(view.measures)).toMatchObject({
+      verdict: "compliant",
+      ratio: 4,
+    });
   });
 
   it("marks a verdict reached on a supplied figure as resting on one", () => {
     const view = reduceCorrections(baseExtraction(), [supplyEbitda(95)]);
 
     expect(restsOnSuppliedMeasure(leverageOf(view.measures))).toBe(true);
-    expect(restsOnSuppliedMeasure(leverageOf(baseExtraction().measures))).toBe(false);
+    expect(restsOnSuppliedMeasure(leverageOf(baseExtraction().measures))).toBe(
+      false,
+    );
   });
 
   it("reaches a breach rather than a pass when the supplied figure is low enough", () => {
@@ -144,6 +164,127 @@ describe("a supply Correction against the rule that could not reach a verdict", 
     // the ceiling: supplying a figure does not mean supplying a good verdict.
     const view = reduceCorrections(baseExtraction(), [supplyEbitda(80)]);
 
-    expect(leverageOf(view.measures)).toMatchObject({ verdict: "in-breach", ratio: 4.75 });
+    expect(leverageOf(view.measures)).toMatchObject({
+      verdict: "in-breach",
+      ratio: 4.75,
+    });
+  });
+});
+
+const replaceTotalDebt = (amount: number, id = "corr-000010"): Correction => ({
+  id,
+  extractionId: "ext-000001",
+  recordedAt: "2025-01-03T00:00:00.000Z",
+  kind: "replace",
+  targetId: "ext-000001-m1",
+  value: { amount, unit: "usd-millions" },
+  correctedBy: "underwriter",
+});
+
+describe("reducing a replace Correction over an Extraction", () => {
+  it("replaces the value of the Measure whose id matches, keeping its Provenance", () => {
+    const view = reduceCorrections(baseExtraction(), [replaceTotalDebt(410)]);
+    const debt = view.measures.find(
+      (measure) => measure.id === "ext-000001-m1",
+    );
+
+    expect(debt?.value).toEqual({ amount: 410, unit: "usd-millions" });
+    // ADR 0005: the model's claim and the Evidence that supports it stay on the
+    // item. The underwriter disagreed with the figure, not with where it was
+    // drawn from, and the original figure is still in the base Extraction.
+    expect(debt?.provenance).toEqual(baseExtraction().measures[0]?.provenance);
+  });
+
+  it("leaves the base Extraction holding the figure the model produced", () => {
+    const base = baseExtraction();
+
+    reduceCorrections(base, [replaceTotalDebt(410)]);
+
+    expect(base).toEqual(baseExtraction());
+  });
+
+  it("leaves every other Measure, and the order they are read in, alone", () => {
+    const view = reduceCorrections(baseExtraction(), [replaceTotalDebt(410)]);
+
+    expect(view.measures.map((measure) => measure.id)).toEqual([
+      "ext-000001-m1",
+      "ext-000001-m2",
+    ]);
+    expect(view.measures[1]).toEqual(baseExtraction().measures[1]);
+  });
+
+  it("holds the latest judgement when two Corrections replace the same item", () => {
+    const view = reduceCorrections(baseExtraction(), [
+      replaceTotalDebt(410, "corr-000010"),
+      replaceTotalDebt(395, "corr-000011"),
+    ]);
+
+    // The log is append-only, so a Correction that was itself wrong is answered
+    // by recording another over it, never by editing or dropping the first.
+    expect(view.measures[0]?.value).toEqual({
+      amount: 395,
+      unit: "usd-millions",
+    });
+  });
+
+  it("changes nothing when the id it names is not in the Extraction", () => {
+    // The reduction is total over any log. Rejecting such a Correction before
+    // it reaches the log is the service's job, answered as 422.
+    const stray: Correction = {
+      ...replaceTotalDebt(410),
+      targetId: "ext-000001-m9",
+    };
+
+    expect(reduceCorrections(baseExtraction(), [stray])).toEqual(
+      baseExtraction(),
+    );
+  });
+
+  it("replaces a figure an earlier Correction supplied, by the id that supply minted", () => {
+    const view = reduceCorrections(baseExtraction(), [
+      supplyEbitda(95),
+      { ...replaceTotalDebt(88), targetId: suppliedMeasureId("corr-000001") },
+    ]);
+    const ebitda = view.measures.find((measure) => measure.kind === "ebitda");
+
+    // A supplied Measure has an id like any other, so correcting one is the
+    // same path — and it keeps the underwriter Provenance that says no passage
+    // supports it.
+    expect(ebitda?.value).toEqual({ amount: 88, unit: "usd-millions" });
+    expect(ebitda?.provenance).toEqual({
+      source: "underwriter",
+      suppliedBy: "underwriter",
+    });
+  });
+});
+
+/**
+ * The point of a `replace`, stated as the behaviour an underwriter sees: a
+ * figure the model read wrong is overridden and the verdict follows it.
+ */
+describe("a replace Correction against a rule that already reached a verdict", () => {
+  const leverageOf = (measures: readonly Measure[]) =>
+    evaluate(VERITAS_STANDARD_V1, measures).find(
+      (candidate) => candidate.ruleId === "leverage",
+    );
+
+  it("moves the verdict with the corrected figure, and says it still rests on the disclosure", () => {
+    // 380 over 95 is 4.00x and compliant; correcting the debt to 450 makes it
+    // 4.74x, past veritas-standard-v1's 4.50x ceiling.
+    const supplied = reduceCorrections(baseExtraction(), [supplyEbitda(95)]);
+
+    expect(leverageOf(supplied.measures)).toMatchObject({
+      verdict: "compliant",
+      ratio: 4,
+    });
+
+    const corrected = reduceCorrections(baseExtraction(), [
+      supplyEbitda(95),
+      replaceTotalDebt(450),
+    ]);
+
+    expect(leverageOf(corrected.measures)).toMatchObject({
+      verdict: "in-breach",
+    });
   });
 });
