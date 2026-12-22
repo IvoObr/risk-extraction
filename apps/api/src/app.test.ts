@@ -191,6 +191,29 @@ describe("POST /disclosures/:id/extractions", () => {
     }
   });
 
+  it("does not normalise a figure stated in billions: it is quarantined, never converted", async () => {
+    // Unit normalisation is cut from scope (spec, "Cut from scope"), and the
+    // fixture corpus section is explicit that numbers appear in one canonical
+    // form. The failure this pins is a silent one: $1.2 billion arriving in the
+    // view as 1,200 would be a figure no passage states.
+    const text = "For FY2023 total debt of $1.2 billion was outstanding.";
+    const created = await postJson("/disclosures", { text });
+    const disclosure = DisclosureSchema.parse(await created.json());
+
+    const response = await postJson(
+      `/disclosures/${disclosure.id}/extractions`,
+      {},
+    );
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    expect(extraction.measures).toEqual([]);
+    expect(extraction.quarantined).toHaveLength(1);
+    expect(extraction.quarantined[0]?.itemKind).toBe("measure");
+    expect(
+      extraction.measures.map((measure) => measure.value.amount),
+    ).not.toContain(1_200);
+  });
+
   it("marks Evidence the Disclosure supports as verified", async () => {
     const response = await postJson(
       `/disclosures/${CLEAN_FIXTURE}/extractions`,

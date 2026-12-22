@@ -70,7 +70,8 @@ export const createFixtureExtractionProvider = (
  * produces real Measures with real, checkable Evidence rather than nothing.
  *
  * It states no figure it cannot cite and invents no period: text stating no
- * year yields no Measures rather than a guessed one.
+ * year yields no Measures rather than a guessed one. Nor does it convert
+ * between units — see `unitOf` below.
  */
 const AMOUNT = String.raw`\$\s?([\d,]+(?:\.\d+)?)\s*(billion|million|bn|m)\b`;
 
@@ -80,11 +81,20 @@ const PATTERNS = [
   { kind: "interest-expense", pattern: String.raw`interest\s+expense[^.\n]{0,80}?${AMOUNT}` },
 ] as const;
 
-const inMillions = (amount: string, magnitude: string): number => {
-  const value = Number(amount.replace(/,/gu, ""));
-
-  return magnitude === "billion" || magnitude === "bn" ? value * 1_000 : value;
-};
+/**
+ * The unit the text actually stated, not a unit the core happens to hold.
+ *
+ * Unit normalisation is cut from scope (spec, "Cut from scope"), and the
+ * fixture corpus section is explicit that numbers appear in one canonical form
+ * and nothing is normalised. So a figure stated in billions is reported in
+ * billions and tier two quarantines it with its reason, rather than being
+ * multiplied by a thousand here and presented as though the text had said
+ * millions. A silent conversion is the one outcome this must not have: it
+ * invents a figure no passage states, which is the same mistake ADR 0004
+ * refuses when it rules out coercion.
+ */
+const unitOf = (magnitude: string): string =>
+  magnitude === "billion" || magnitude === "bn" ? "usd-billions" : "usd-millions";
 
 const periodOf = (text: string): string | undefined => {
   const match = /\b(?:FY\s?)?(20\d{2})\b/u.exec(text);
@@ -109,7 +119,10 @@ const scanPastedText = (text: string): unknown => {
       measures.push({
         kind,
         period,
-        value: { amount: inMillions(amount, magnitude), unit: "usd-millions" },
+        value: {
+          amount: Number(amount.replace(/,/gu, "")),
+          unit: unitOf(magnitude.toLowerCase()),
+        },
         evidence: {
           quote: match[0],
           startOffset: match.index,
