@@ -1,7 +1,14 @@
 import type { Disclosure } from "./disclosure.js";
 import { validationDetails } from "./errors.js";
+import type { Covenant } from "./extraction.js";
 import type { Extraction } from "./extraction.js";
-import { measureItemId, parseEnvelope, validateMeasureItem } from "./extraction.js";
+import {
+  covenantItemId,
+  measureItemId,
+  parseEnvelope,
+  validateCovenantItem,
+  validateMeasureItem,
+} from "./extraction.js";
 import type { ExtractionProvider } from "./extraction-provider.js";
 import { InvalidEnvelopeError } from "./extraction-provider.js";
 import { mintId } from "./ids.js";
@@ -30,7 +37,6 @@ export interface RunExtractionOptions {
  *   rejection never retries: it is not transient.
  * - ticket 03 verifies each Evidence against the Disclosure text here, once the
  *   item is valid and before it enters the Extraction.
- * - ticket 04 validates `envelope.covenants` alongside the measures.
  */
 export const runExtraction = async ({
   disclosure,
@@ -46,6 +52,7 @@ export const runExtraction = async ({
   }
 
   const measures: Measure[] = [];
+  const covenants: Covenant[] = [];
 
   envelope.data.measures.forEach((item, index) => {
     const validated = validateMeasureItem(item);
@@ -65,11 +72,28 @@ export const runExtraction = async ({
     });
   });
 
+  // Covenants are validated the same way and indexed separately, so a Measure
+  // rejected above does not shift a Covenant's id. No rule consumes what this
+  // loop produces: evaluating a Covenant's headroom is deliberately out of
+  // scope (spec, "Cut from scope"), and the schema plus this loop are what a
+  // later covenant rule would be written on top of.
+  (envelope.data.covenants ?? []).forEach((item, index) => {
+    const validated = validateCovenantItem(item);
+
+    if (!validated.ok) {
+      // As above: ticket 08 retains this carrying `validated.reason`.
+      return;
+    }
+
+    covenants.push({ ...validated.item, id: covenantItemId(extractionId, index) });
+  });
+
   return {
     id: extractionId,
     disclosureId: disclosure.id,
     createdAt: now().toISOString(),
     provider: { name: provider.name },
     measures,
+    covenants,
   };
 };
