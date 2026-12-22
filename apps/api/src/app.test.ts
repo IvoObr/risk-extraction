@@ -20,7 +20,10 @@ const app = () =>
   createApp({
     // Seeded, with the latency turned off: the dev configuration's injected
     // delay is what the loading state is for, not what the suite waits on.
-    provider: createFixtureExtractionProvider({ seed: 1, latencyMs: { min: 0, max: 0 } }),
+    provider: createFixtureExtractionProvider({
+      seed: 1,
+      latencyMs: { min: 0, max: 0 },
+    }),
   });
 
 const CLEAN_FIXTURE = "disc-clean-debt-schedule";
@@ -46,7 +49,9 @@ describe("GET /disclosures", () => {
       (body as { disclosures: unknown }).disclosures,
     );
 
-    expect(disclosures.map((disclosure) => disclosure.id)).toContain(CLEAN_FIXTURE);
+    expect(disclosures.map((disclosure) => disclosure.id)).toContain(
+      CLEAN_FIXTURE,
+    );
   });
 });
 
@@ -81,7 +86,9 @@ describe("POST /disclosures", () => {
   });
 
   it("rejects a body that is not an object, and one carrying unknown fields", async () => {
-    await expect(postJson("/disclosures", "just a string")).resolves.toHaveProperty("status", 400);
+    await expect(
+      postJson("/disclosures", "just a string"),
+    ).resolves.toHaveProperty("status", 400);
     await expect(
       postJson("/disclosures", { text: "ok", mood: "hopeful" }),
     ).resolves.toHaveProperty("status", 400);
@@ -95,7 +102,9 @@ describe("POST /disclosures", () => {
     });
 
     expect(response.status).toBe(400);
-    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("invalid_request");
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe(
+      "invalid_request",
+    );
   });
 });
 
@@ -104,13 +113,18 @@ describe("GET /disclosures/:id", () => {
     const response = await app().request("/disclosures/disc-nope");
 
     expect(response.status).toBe(404);
-    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("not_found");
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe(
+      "not_found",
+    );
   });
 });
 
 describe("POST /disclosures/:id/extractions", () => {
   it("extracts the Measures the clean footnote states, each citing its source", async () => {
-    const response = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const response = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
 
     expect(response.status).toBe(201);
 
@@ -122,7 +136,9 @@ describe("POST /disclosures/:id/extractions", () => {
       "ebitda",
       "interest-expense",
     ]);
-    expect(extraction.measures.map((measure) => measure.value.amount)).toEqual([420, 96.4, 31.5]);
+    expect(extraction.measures.map((measure) => measure.value.amount)).toEqual([
+      420, 96.4, 31.5,
+    ]);
 
     for (const measure of extraction.measures) {
       expect(measure.provenance.source).toBe("disclosure");
@@ -134,7 +150,10 @@ describe("POST /disclosures/:id/extractions", () => {
   });
 
   it("mints an id for every Measure, distinct within the Extraction", async () => {
-    const response = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const response = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await response.json());
     const ids = extraction.measures.map((measure) => measure.id);
 
@@ -145,11 +164,15 @@ describe("POST /disclosures/:id/extractions", () => {
   });
 
   it("extracts from pasted text, citing the span it was drawn from", async () => {
-    const text = "For FY2023 adjusted EBITDA was $80.0 million on total debt of $360.0 million.";
+    const text =
+      "For FY2023 adjusted EBITDA was $80.0 million on total debt of $360.0 million.";
     const created = await postJson("/disclosures", { text });
     const disclosure = DisclosureSchema.parse(await created.json());
 
-    const response = await postJson(`/disclosures/${disclosure.id}/extractions`, {});
+    const response = await postJson(
+      `/disclosures/${disclosure.id}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await response.json());
 
     expect(extraction.measures.map((measure) => measure.kind).sort()).toEqual([
@@ -169,18 +192,26 @@ describe("POST /disclosures/:id/extractions", () => {
   });
 
   it("marks Evidence the Disclosure supports as verified", async () => {
-    const response = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const response = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await response.json());
 
     for (const measure of extraction.measures) {
       if (measure.provenance.source === "disclosure") {
-        expect(measure.provenance.evidence.verification).toEqual({ verified: true });
+        expect(measure.provenance.evidence.verification).toEqual({
+          verified: true,
+        });
       }
     }
   });
 
   it("keeps a Measure whose Evidence cannot be confirmed, marked unverified", async () => {
-    const response = await postJson(`/disclosures/${UNVERIFIED_FIXTURE}/extractions`, {});
+    const response = await postJson(
+      `/disclosures/${UNVERIFIED_FIXTURE}/extractions`,
+      {},
+    );
 
     expect(response.status).toBe(201);
 
@@ -211,7 +242,10 @@ describe("POST /disclosures/:id/extractions", () => {
     const disclosure = DisclosureSchema.parse(
       await (await app().request(`/disclosures/${CLEAN_FIXTURE}`)).json(),
     );
-    const response = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const response = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await response.json());
 
     expect(
@@ -236,7 +270,10 @@ describe("POST /disclosures/:id/extractions", () => {
   });
 
   it("mints an id for every Covenant, distinct from the Measures' within the Extraction", async () => {
-    const response = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const response = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await response.json());
     const ids = [
       ...extraction.measures.map((measure) => measure.id),
@@ -256,7 +293,10 @@ describe("POST /disclosures/:id/extractions", () => {
     });
     const disclosure = DisclosureSchema.parse(await created.json());
 
-    const response = await postJson(`/disclosures/${disclosure.id}/extractions`, {});
+    const response = await postJson(
+      `/disclosures/${disclosure.id}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await response.json());
 
     expect(extraction.covenants).toEqual([]);
@@ -271,7 +311,10 @@ describe("POST /disclosures/:id/extractions", () => {
 
 describe("GET /extractions/:id", () => {
   it("serves back the Extraction that was produced", async () => {
-    const created = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const created = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await created.json());
 
     const response = await app().request(`/extractions/${extraction.id}`);
@@ -284,7 +327,9 @@ describe("GET /extractions/:id", () => {
     const response = await app().request("/extractions/ext-999999");
 
     expect(response.status).toBe(404);
-    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("not_found");
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe(
+      "not_found",
+    );
   });
 });
 
@@ -300,7 +345,9 @@ describe("the service itself", () => {
     const response = await app().request("/nothing-here");
 
     expect(response.status).toBe(404);
-    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("not_found");
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe(
+      "not_found",
+    );
   });
 });
 
@@ -311,14 +358,15 @@ describe("GET /policies", () => {
     expect(response.status).toBe(200);
 
     const policies = RiskPolicySchema.array().parse(
-      (await response.json() as { policies: unknown }).policies,
+      ((await response.json()) as { policies: unknown }).policies,
     );
 
-    expect(policies.map((policy) => policy.name)).toEqual(["veritas-standard-v1"]);
-    expect(policies[0]?.thresholds.map((threshold) => threshold.ruleId)).toEqual([
-      "leverage",
-      "interest-coverage",
+    expect(policies.map((policy) => policy.name)).toEqual([
+      "veritas-standard-v1",
     ]);
+    expect(
+      policies[0]?.thresholds.map((threshold) => threshold.ruleId),
+    ).toEqual(["leverage", "interest-coverage"]);
   });
 });
 
@@ -335,7 +383,10 @@ describe("GET /extractions/:id/findings", () => {
   };
 
   it("evaluates the clean fixture against the named policy", async () => {
-    const created = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const created = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await created.json());
 
     const { status, body } = await findingsFor(extraction.id);
@@ -347,20 +398,30 @@ describe("GET /extractions/:id/findings", () => {
     // 420.0 / 96.4 = 4.36x against a 4.50x maximum; 96.4 / 31.5 = 3.06x
     // against a 2.50x minimum. Both inside the policy.
     expect(
-      findings.map((finding) => [finding.ruleId, finding.verdict, finding.period]),
+      findings.map((finding) => [
+        finding.ruleId,
+        finding.verdict,
+        finding.period,
+      ]),
     ).toEqual([
       ["leverage", "compliant", "FY2024"],
       ["interest-coverage", "compliant", "FY2024"],
     ]);
 
     for (const finding of findings) {
-      expect(finding.policy).toEqual({ name: "veritas-standard-v1", version: "1.0.0" });
+      expect(finding.policy).toEqual({
+        name: "veritas-standard-v1",
+        version: "1.0.0",
+      });
       expect(finding.threshold.ruleId).toBe(finding.ruleId);
     }
   });
 
   it("is a read: asking twice gives the same answer and stores nothing", async () => {
-    const created = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const created = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await created.json());
 
     const first = await findingsFor(extraction.id);
@@ -383,7 +444,10 @@ describe("GET /extractions/:id/findings", () => {
   });
 
   it("answers 404 for a Risk Policy it does not ship", async () => {
-    const created = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const created = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await created.json());
 
     const response = await app().request(
@@ -399,13 +463,20 @@ describe("GET /extractions/:id/findings", () => {
   });
 
   it("answers 400 when no policy is named, rather than choosing one", async () => {
-    const created = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const created = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
     const extraction = ExtractionSchema.parse(await created.json());
 
-    const response = await app().request(`/extractions/${extraction.id}/findings`);
+    const response = await app().request(
+      `/extractions/${extraction.id}/findings`,
+    );
 
     expect(response.status).toBe(400);
-    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("invalid_request");
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe(
+      "invalid_request",
+    );
   });
 });
 
@@ -427,11 +498,14 @@ describe("a provider that fails every attempt", () => {
       retry: { attempts: 3, delayMs: 0 },
     });
 
-    const response = await failing.request(`/disclosures/${CLEAN_FIXTURE}/extractions`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({}),
-    });
+    const response = await failing.request(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
 
     expect(response.status).toBe(502);
 
@@ -496,13 +570,18 @@ describe("the retry policy", () => {
 describe("a structurally invalid envelope", () => {
   it("is retried to the attempt limit and then fails with 502, naming what was wrong", async () => {
     const counted = countingProvider(
-      createFixtureExtractionProvider({ seed: 1, latencyMs: { min: 0, max: 0 } }),
+      createFixtureExtractionProvider({
+        seed: 1,
+        latencyMs: { min: 0, max: 0 },
+      }),
     );
 
     const response = await createApp({
       provider: counted.provider,
       retry: { attempts: 3, delayMs: 0 },
-    }).request(`/disclosures/${MALFORMED_FIXTURE}/extractions`, { method: "POST" });
+    }).request(`/disclosures/${MALFORMED_FIXTURE}/extractions`, {
+      method: "POST",
+    });
 
     expect(response.status).toBe(502);
     expect(counted.attempts).toEqual([1, 2, 3]);
@@ -529,7 +608,9 @@ describe("failure injection", () => {
     }).request(`/disclosures/${CLEAN_FIXTURE}/extractions`, { method: "POST" });
 
     expect(response.status).toBe(502);
-    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("provider_failed");
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe(
+      "provider_failed",
+    );
   });
 
   it("leaves a Disclosure the configuration does not name extracting normally", async () => {
@@ -563,7 +644,11 @@ const oneBadItemProvider: ExtractionProvider = {
           kind: "total-debt",
           period: "FY2024",
           value: { amount: 420, unit: "usd-millions" },
-          evidence: { quote: "total debt of $420.0 million", startOffset: 70, endOffset: 98 },
+          evidence: {
+            quote: "total debt of $420.0 million",
+            startOffset: 70,
+            endOffset: 98,
+          },
         },
         { kind: "ebitda", period: "FY2024", value: { amount: "96.4 million" } },
         {
@@ -626,16 +711,23 @@ describe("an envelope carrying one invalid item", () => {
   });
 
   it("serves the quarantined items back with the stored Extraction", async () => {
-    const app = createApp({ provider: oneBadItemProvider, retry: { attempts: 3, delayMs: 0 } });
+    const app = createApp({
+      provider: oneBadItemProvider,
+      retry: { attempts: 3, delayMs: 0 },
+    });
     const created = ExtractionSchema.parse(
       await (
-        await app.request(`/disclosures/${CLEAN_FIXTURE}/extractions`, { method: "POST" })
+        await app.request(`/disclosures/${CLEAN_FIXTURE}/extractions`, {
+          method: "POST",
+        })
       ).json(),
     );
 
     const fetched = await app.request(`/extractions/${created.id}`);
 
-    expect(ExtractionSchema.parse(await fetched.json()).quarantined).toEqual(created.quarantined);
+    expect(ExtractionSchema.parse(await fetched.json()).quarantined).toEqual(
+      created.quarantined,
+    );
   });
 });
 
@@ -661,9 +753,12 @@ describe("the mock's seed", () => {
       retry: { attempts: 3, delayMs: 0 },
     });
 
-    const response = await app.request(`/disclosures/${MALFORMED_FIXTURE}/extractions`, {
-      method: "POST",
-    });
+    const response = await app.request(
+      `/disclosures/${MALFORMED_FIXTURE}/extractions`,
+      {
+        method: "POST",
+      },
+    );
 
     expect(response.status).toBe(502);
 
@@ -696,7 +791,11 @@ describe("an envelope carrying one invalid Covenant", () => {
               comparator: "at-most",
               threshold: "4.50x",
               testedEvery: "quarterly",
-              evidence: { quote: "a net leverage ratio of not more than 4.50x", startOffset: 0, endOffset: 42 },
+              evidence: {
+                quote: "a net leverage ratio of not more than 4.50x",
+                startOffset: 0,
+                endOffset: 42,
+              },
             },
           ],
         }),
@@ -731,7 +830,10 @@ describe("an envelope carrying one invalid Covenant", () => {
  */
 describe("an indeterminate Finding resolved by supplying a Measure", () => {
   const extractNoEbitda = async () => {
-    const created = await postJson(`/disclosures/${NO_EBITDA_FIXTURE}/extractions`, {});
+    const created = await postJson(
+      `/disclosures/${NO_EBITDA_FIXTURE}/extractions`,
+      {},
+    );
 
     return ExtractionSchema.parse(await created.json());
   };
@@ -740,7 +842,9 @@ describe("an indeterminate Finding resolved by supplying a Measure", () => {
     FindingSchema.array().parse(
       (
         (await (
-          await app().request(`/extractions/${extractionId}/findings?policy=veritas-standard-v1`)
+          await app().request(
+            `/extractions/${extractionId}/findings?policy=veritas-standard-v1`,
+          )
         ).json()) as { findings: unknown }
       ).findings,
     );
@@ -808,7 +912,9 @@ describe("an indeterminate Finding resolved by supplying a Measure", () => {
     await supplyEbitda(extraction.id, 95);
 
     const raw = ExtractionSchema.parse(
-      await (await app().request(`/extractions/${extraction.id}?raw=true`)).json(),
+      await (
+        await app().request(`/extractions/${extraction.id}?raw=true`)
+      ).json(),
     );
 
     // ADR 0001: the Extraction is not edited in place, so the pairing of what
@@ -847,7 +953,9 @@ describe("an indeterminate Finding resolved by supplying a Measure", () => {
 
     // 380.0 / 76.0 = 5.00x: the second judgement is the one in force, and it
     // takes the borrower past the ceiling the first left them inside.
-    expect(findings.find((finding) => finding.ruleId === "leverage")).toMatchObject({
+    expect(
+      findings.find((finding) => finding.ruleId === "leverage"),
+    ).toMatchObject({
       verdict: "in-breach",
       ratio: 5,
     });
@@ -855,15 +963,20 @@ describe("an indeterminate Finding resolved by supplying a Measure", () => {
 
   it("answers 400 for a Correction body that fails validation", async () => {
     const extraction = await extractNoEbitda();
-    const response = await postJson(`/extractions/${extraction.id}/corrections`, {
-      kind: "supply",
-      target: { kind: "ebitda", period: "FY2024" },
-      value: { amount: 95, unit: "usd-billions" },
-      suppliedBy: "j.okafor",
-    });
+    const response = await postJson(
+      `/extractions/${extraction.id}/corrections`,
+      {
+        kind: "supply",
+        target: { kind: "ebitda", period: "FY2024" },
+        value: { amount: 95, unit: "usd-billions" },
+        suppliedBy: "j.okafor",
+      },
+    );
 
     expect(response.status).toBe(400);
-    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("invalid_request");
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe(
+      "invalid_request",
+    );
   });
 
   it("answers 404 for a Correction against an Extraction that does not exist", async () => {
@@ -875,5 +988,137 @@ describe("an indeterminate Finding resolved by supplying a Measure", () => {
     });
 
     expect(response.status).toBe(404);
+  });
+});
+
+/**
+ * The journey ticket 07 exists for, through the API seam: a figure the model
+ * read and an underwriter disagrees with, overridden by id — with what the
+ * model produced still retrievable as it produced it.
+ */
+describe("an extracted Measure corrected by an underwriter", () => {
+  const extractClean = async () => {
+    const created = await postJson(
+      `/disclosures/${CLEAN_FIXTURE}/extractions`,
+      {},
+    );
+
+    return ExtractionSchema.parse(await created.json());
+  };
+
+  const replace = (extractionId: string, targetId: string, amount: number) =>
+    postJson(`/extractions/${extractionId}/corrections`, {
+      kind: "replace",
+      targetId,
+      value: { amount, unit: "usd-millions" },
+      correctedBy: "j.okafor",
+    });
+
+  const viewOf = async (extractionId: string) =>
+    ExtractionSchema.parse(
+      await (await app().request(`/extractions/${extractionId}`)).json(),
+    );
+
+  it("records the replace Correction and answers it as recorded", async () => {
+    const extraction = await extractClean();
+    const debt = extraction.measures[0];
+    const response = await replace(extraction.id, debt?.id ?? "", 455);
+
+    expect(response.status).toBe(201);
+    expect(CorrectionSchema.parse(await response.json())).toMatchObject({
+      kind: "replace",
+      extractionId: extraction.id,
+      targetId: debt?.id,
+      value: { amount: 455, unit: "usd-millions" },
+      correctedBy: "j.okafor",
+    });
+  });
+
+  it("serves the corrected figure in the view, on an item that keeps its Evidence", async () => {
+    const extraction = await extractClean();
+    const debt = extraction.measures[0];
+
+    await replace(extraction.id, debt?.id ?? "", 455);
+
+    const corrected = (await viewOf(extraction.id)).measures.find(
+      (measure) => measure.id === debt?.id,
+    );
+
+    expect(corrected?.value).toEqual({ amount: 455, unit: "usd-millions" });
+    // ADR 0005: still drawn from the disclosure, carrying the passage the model
+    // read it from. The underwriter disputed the figure, not the citation.
+    expect(corrected?.provenance).toEqual(debt?.provenance);
+  });
+
+  it("keeps the model's original figure retrievable under ?raw=true", async () => {
+    const extraction = await extractClean();
+    const debt = extraction.measures[0];
+
+    await replace(extraction.id, debt?.id ?? "", 455);
+
+    const raw = ExtractionSchema.parse(
+      await (
+        await app().request(`/extractions/${extraction.id}?raw=true`)
+      ).json(),
+    );
+
+    expect(raw).toEqual(extraction);
+    expect(raw.measures[0]?.value).toEqual(debt?.value);
+  });
+
+  it("re-evaluates the rules against the corrected figure", async () => {
+    const extraction = await extractClean();
+    const debt = extraction.measures[0];
+
+    // The clean fixture states 420.0 / 96.4, a compliant 4.36x. 460.0 over the
+    // same EBITDA is 4.77x, past veritas-standard-v1's 4.50x ceiling.
+    await replace(extraction.id, debt?.id ?? "", 460);
+
+    const findings = FindingSchema.array().parse(
+      (
+        (await (
+          await app().request(
+            `/extractions/${extraction.id}/findings?policy=veritas-standard-v1`,
+          )
+        ).json()) as { findings: unknown }
+      ).findings,
+    );
+
+    expect(
+      findings.find((finding) => finding.ruleId === "leverage"),
+    ).toMatchObject({
+      verdict: "in-breach",
+    });
+  });
+
+  it("appends rather than overwriting, the latest replace in force", async () => {
+    const extraction = await extractClean();
+    const debt = extraction.measures[0];
+
+    await replace(extraction.id, debt?.id ?? "", 455);
+    await replace(extraction.id, debt?.id ?? "", 441);
+
+    expect((await viewOf(extraction.id)).measures[0]?.value).toEqual({
+      amount: 441,
+      unit: "usd-millions",
+    });
+  });
+
+  it("answers 422 for a replace naming an item the Extraction does not hold", async () => {
+    const extraction = await extractClean();
+    const response = await replace(extraction.id, `${extraction.id}-m99`, 455);
+
+    expect(response.status).toBe(422);
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe(
+      "unprocessable_item",
+    );
+  });
+
+  it("appends nothing when it rejects a replace, leaving the view as it was", async () => {
+    const extraction = await extractClean();
+
+    await replace(extraction.id, `${extraction.id}-m99`, 455);
+
+    expect(await viewOf(extraction.id)).toEqual(extraction);
   });
 });

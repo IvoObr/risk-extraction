@@ -1,4 +1,10 @@
-import type { ApiError, Correction, Extraction, ExtractionProvider, RetryPolicy } from "@workbench/core";
+import type {
+  ApiError,
+  Correction,
+  Extraction,
+  ExtractionProvider,
+  RetryPolicy,
+} from "@workbench/core";
 import {
   CorrectionRequestSchema,
   CreateDisclosureSchema,
@@ -104,7 +110,10 @@ export const createApp = ({
       );
     }
 
-    return c.json(saveDisclosure(createDisclosure(parsed.data, new Date())), 201);
+    return c.json(
+      saveDisclosure(createDisclosure(parsed.data, new Date())),
+      201,
+    );
   });
 
   app.get("/disclosures/:id", (c) => {
@@ -122,7 +131,10 @@ export const createApp = ({
     const disclosure = findDisclosure(id);
 
     if (disclosure === undefined) {
-      return c.json(apiError("not_found", `No Disclosure with id '${id}'`), 404);
+      return c.json(
+        apiError("not_found", `No Disclosure with id '${id}'`),
+        404,
+      );
     }
 
     // An Extraction the pipeline actually produced is a success even when it
@@ -152,10 +164,15 @@ export const createApp = ({
     const extraction = findExtraction(id);
 
     if (extraction === undefined) {
-      return c.json(apiError("not_found", `No Extraction with id '${id}'`), 404);
+      return c.json(
+        apiError("not_found", `No Extraction with id '${id}'`),
+        404,
+      );
     }
 
-    return c.json(c.req.query("raw") === "true" ? extraction : viewOf(extraction));
+    return c.json(
+      c.req.query("raw") === "true" ? extraction : viewOf(extraction),
+    );
   });
 
   /**
@@ -171,7 +188,10 @@ export const createApp = ({
     const extraction = findExtraction(id);
 
     if (extraction === undefined) {
-      return c.json(apiError("not_found", `No Extraction with id '${id}'`), 404);
+      return c.json(
+        apiError("not_found", `No Extraction with id '${id}'`),
+        404,
+      );
     }
 
     const body: unknown = await c.req.json().catch(() => undefined);
@@ -188,9 +208,33 @@ export const createApp = ({
 
     // A `supply` names a kind and a period rather than an item, so there is no
     // item for it to miss: the Measure it describes is one the Extraction does
-    // not have, which is the whole point of it. Ticket 07's `replace` targets
-    // an id minted at extraction time and so does need checking against the
-    // base here, answering 422 when the Extraction holds no such item.
+    // not have, which is the whole point of it. A `replace` targets an id
+    // minted at extraction time, so it can name an item that does not exist —
+    // and that is checked here, before anything is appended, because the log is
+    // append-only and a Correction recorded against nothing could never be
+    // taken back out of it.
+    //
+    // The target is checked against the view rather than the base: a Measure an
+    // earlier `supply` created is on screen with an id of its own, and
+    // correcting one is the same judgement as correcting an extracted figure.
+    if (
+      parsed.data.kind === "replace" &&
+      !viewOf(extraction).measures.some(
+        (measure) => measure.id === parsed.data.targetId,
+      )
+    ) {
+      // 422 rather than 400: the body is well formed and says exactly what it
+      // means, and rather than 404, because the Extraction in the path is real.
+      // What cannot be processed is the judgement it carries.
+      return c.json(
+        apiError(
+          "unprocessable_item",
+          `Extraction '${id}' holds no item with id '${parsed.data.targetId}'`,
+        ),
+        422,
+      );
+    }
+
     const correction: Correction = {
       id: mintId("corr"),
       extractionId: id,
@@ -213,7 +257,10 @@ export const createApp = ({
     const extraction = findExtraction(id);
 
     if (extraction === undefined) {
-      return c.json(apiError("not_found", `No Extraction with id '${id}'`), 404);
+      return c.json(
+        apiError("not_found", `No Extraction with id '${id}'`),
+        404,
+      );
     }
 
     const name = c.req.query("policy");
@@ -230,7 +277,10 @@ export const createApp = ({
     const policy = findRiskPolicy(name);
 
     if (policy === undefined) {
-      return c.json(apiError("not_found", `No Risk Policy named '${name}'`), 404);
+      return c.json(
+        apiError("not_found", `No Risk Policy named '${name}'`),
+        404,
+      );
     }
 
     // The reduced view, not the base: a Measure an underwriter supplied is part
@@ -239,12 +289,17 @@ export const createApp = ({
     return c.json({ findings: evaluate(policy, viewOf(extraction).measures) });
   });
 
-  app.notFound((c) => c.json(apiError("not_found", `No route for ${c.req.path}`), 404));
+  app.notFound((c) =>
+    c.json(apiError("not_found", `No route for ${c.req.path}`), 404),
+  );
 
   app.onError((error, c) => {
     console.error(error);
 
-    return c.json(apiError("internal_error", "The request could not be completed"), 500);
+    return c.json(
+      apiError("internal_error", "The request could not be completed"),
+      500,
+    );
   });
 
   return app;

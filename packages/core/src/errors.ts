@@ -1,13 +1,19 @@
 import { z } from "zod";
 
 /**
- * Error codes the API can answer with. Codes are added by the ticket that adds
- * the status: `unprocessable_item` with the 422 of ticket 07, `provider_failed`
- * with the 502 of ticket 08. Keeping them an enum rather than a free string
- * means a new status has to name itself here.
+ * Error codes the API can answer with. Keeping them an enum rather than a free
+ * string means a new status has to name itself here.
+ *
+ * `invalid_request` and `unprocessable_item` are deliberately separate:
+ * a body that fails schema validation is a 400 and tells the caller what to fix
+ * in the body, whereas a body that is perfectly well formed but names an item
+ * this Extraction does not hold is a 422 and tells the caller the target is
+ * wrong. A client that cannot tell those apart cannot say which of the two
+ * happened to the underwriter who hit it.
  */
 export const API_ERROR_CODES = [
   "invalid_request",
+  "unprocessable_item",
   "not_found",
   "provider_failed",
   "internal_error",
@@ -40,7 +46,10 @@ export const apiError = (
   message: string,
   details?: readonly string[],
 ): ApiError => ({
-  error: details === undefined ? { code, message } : { code, message, details: [...details] },
+  error:
+    details === undefined
+      ? { code, message }
+      : { code, message, details: [...details] },
 });
 
 /** Renders a validation failure as the `details` list of an error body. */
