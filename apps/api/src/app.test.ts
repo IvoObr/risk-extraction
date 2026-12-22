@@ -531,3 +531,44 @@ describe("the mock's seed", () => {
     expect(await latenciesUnder(4)).not.toEqual(await latenciesUnder(5));
   });
 });
+
+describe("an envelope carrying one invalid Covenant", () => {
+  it("quarantines it in the same list as a rejected Measure, keyed on its own index", async () => {
+    const counted = countingProvider({
+      name: "one-bad-covenant",
+      extract: () =>
+        Promise.resolve({
+          schemaVersion: 1,
+          measures: [],
+          covenants: [
+            {
+              subject: "net-leverage-ratio",
+              comparator: "at-most",
+              threshold: "4.50x",
+              testedEvery: "quarterly",
+              evidence: { quote: "a net leverage ratio of not more than 4.50x", startOffset: 0, endOffset: 42 },
+            },
+          ],
+        }),
+    });
+
+    const response = await createApp({
+      provider: counted.provider,
+      retry: { attempts: 3, delayMs: 0 },
+    }).request(`/disclosures/${CLEAN_FIXTURE}/extractions`, { method: "POST" });
+
+    expect(response.status).toBe(201);
+
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    expect(extraction.covenants).toEqual([]);
+    expect(extraction.quarantined).toEqual([
+      {
+        id: `${extraction.id}-c1`,
+        itemKind: "covenant",
+        reason: "threshold: Invalid input: expected number, received string",
+      },
+    ]);
+    expect(counted.attempts).toEqual([1]);
+  });
+});
