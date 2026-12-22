@@ -1,4 +1,10 @@
-import type { Disclosure, Extraction, Measure } from "@workbench/core";
+import type {
+  Disclosure,
+  Evidence,
+  EvidenceMismatchReason,
+  Extraction,
+  Measure,
+} from "@workbench/core";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -15,6 +21,39 @@ const MEASURE_LABELS: Record<Measure["kind"], string> = {
 const formatAmount = (measure: Measure): string =>
   `$${measure.value.amount.toLocaleString("en-US", { maximumFractionDigits: 1 })}m`;
 
+const MISMATCH_LABELS: Record<EvidenceMismatchReason, string> = {
+  "offsets-outside-disclosure": "the cited characters fall outside this disclosure",
+  "quote-not-at-offsets": "the disclosure does not say this at the cited characters",
+};
+
+/**
+ * An item's Evidence, with its verified state said rather than implied: an
+ * underwriter reading down the pane has to be able to tell a citation that was
+ * confirmed against the source from one that was not, without opening anything.
+ * The state is carried by the badge's words as well as the colour, so it does
+ * not depend on seeing the difference between two greys.
+ *
+ * An unverified quote is shown as the extraction stated it, at the offsets it
+ * stated. Searching the source for where the quote really sits is cut from
+ * scope (spec, Cut from scope), so there is no relocation to render.
+ */
+export const EvidenceFigure = ({ evidence }: { evidence: Evidence }) => {
+  const { verification } = evidence;
+
+  return (
+    <figure className={verification.verified ? "evidence is-verified" : "evidence is-unverified"}>
+      <blockquote>{evidence.quote}</blockquote>
+      <figcaption>
+        <span className="evidence-state">
+          {verification.verified ? "Verified" : "Unverified"}
+        </span>{" "}
+        characters {evidence.startOffset}–{evidence.endOffset}
+        {verification.verified ? null : <> · {MISMATCH_LABELS[verification.reason]}</>}
+      </figcaption>
+    </figure>
+  );
+};
+
 const MeasureCard = ({ measure }: { measure: Measure }) => (
   <li className="item">
     <div className="item-head">
@@ -23,13 +62,7 @@ const MeasureCard = ({ measure }: { measure: Measure }) => (
       <span className="item-value">{formatAmount(measure)}</span>
     </div>
     {measure.provenance.source === "disclosure" ? (
-      <figure className="evidence">
-        <blockquote>{measure.provenance.evidence.quote}</blockquote>
-        <figcaption>
-          characters {measure.provenance.evidence.startOffset}–
-          {measure.provenance.evidence.endOffset}
-        </figcaption>
-      </figure>
+      <EvidenceFigure evidence={measure.provenance.evidence} />
     ) : (
       <p className="supplied">Supplied by {measure.provenance.suppliedBy}; no passage supports it.</p>
     )}

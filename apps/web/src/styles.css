@@ -156,6 +156,34 @@ button:disabled {
   font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+/* Verified and unverified citations are distinguished by the badge's words, the
+   quote's rule and its tint — not by colour alone. */
+.evidence.is-verified blockquote {
+  border-left-color: var(--accent);
+}
+
+.evidence.is-unverified blockquote {
+  border-left-color: var(--bad);
+  background: #fdf2f2;
+}
+
+.evidence-state {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0 0.35rem;
+  border-radius: 3px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--paper);
+  background: var(--accent);
+}
+
+.evidence.is-unverified .evidence-state {
+  background: var(--bad);
+}
+
 .evidence figcaption,
 .item-id {
   margin: 0.3rem 0 0;
