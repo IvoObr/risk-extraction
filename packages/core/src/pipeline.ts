@@ -1,7 +1,18 @@
 import type { Disclosure } from "./disclosure.js";
 import { validationDetails } from "./errors.js";
-import type { Extraction, ExtractionEnvelope, QuarantinedItem } from "./extraction.js";
-import { measureItemId, parseEnvelope, validateMeasureItem } from "./extraction.js";
+import type {
+  Covenant,
+  Extraction,
+  ExtractionEnvelope,
+  QuarantinedItem,
+} from "./extraction.js";
+import {
+  covenantItemId,
+  measureItemId,
+  parseEnvelope,
+  validateCovenantItem,
+  validateMeasureItem,
+} from "./extraction.js";
 import type { ExtractionProvider } from "./extraction-provider.js";
 import { InvalidEnvelopeError } from "./extraction-provider.js";
 import { mintId } from "./ids.js";
@@ -75,7 +86,6 @@ const fetchEnvelope = async (
  * Seams the later tickets take up:
  * - ticket 03 verifies each Evidence against the Disclosure text here, once the
  *   item is valid and before it enters the Extraction.
- * - ticket 04 validates `envelope.covenants` alongside the measures.
  */
 export const runExtraction = async ({
   disclosure,
@@ -87,6 +97,7 @@ export const runExtraction = async ({
   const envelope = await fetchEnvelope(disclosure, provider, retry);
 
   const measures: Measure[] = [];
+  const covenants: Covenant[] = [];
   const quarantined: QuarantinedItem[] = [];
 
   envelope.measures.forEach((item, index) => {
@@ -113,12 +124,36 @@ export const runExtraction = async ({
     });
   });
 
+  // Covenants are validated the same way and indexed separately, so a Measure
+  // rejected above does not shift a Covenant's id. No rule consumes what this
+  // loop produces: evaluating a Covenant's headroom is deliberately out of
+  // scope (spec, "Cut from scope"), and the schema plus this loop are what a
+  // later covenant rule would be written on top of.
+  (envelope.covenants ?? []).forEach((item, index) => {
+    const validated = validateCovenantItem(item);
+
+    if (!validated.ok) {
+      // As above, and into the same list: a reviewer reads what the model got
+      // wrong, not what it got wrong per kind of item.
+      quarantined.push({
+        id: covenantItemId(extractionId, index),
+        itemKind: "covenant",
+        reason: validated.reason,
+      });
+
+      return;
+    }
+
+    covenants.push({ ...validated.item, id: covenantItemId(extractionId, index) });
+  });
+
   return {
     id: extractionId,
     disclosureId: disclosure.id,
     createdAt: now().toISOString(),
     provider: { name: provider.name },
     measures,
+    covenants,
     quarantined,
   };
 };
