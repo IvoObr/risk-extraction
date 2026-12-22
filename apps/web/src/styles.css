@@ -176,3 +176,21 @@ button:disabled {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* Findings: the verdict is the first thing read, so it carries the colour. */
+.verdict {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.verdict-compliant {
+  color: var(--accent);
+}
+
+.verdict-in-breach {
+  color: var(--bad);
+}
+
+.verdict-indeterminate {
+  color: var(--muted);
+}
