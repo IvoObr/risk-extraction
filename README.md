@@ -321,6 +321,14 @@ Two earlier effort figures (~8h, then a "~6.5h" headline) were wrong and were
 retracted against the per-ticket arithmetic before any code was written. That is
 visible in the [session log](docs/ai-session-log.md).
 
+**Every figure in this section is costed scope, not elapsed time.** It is the sum
+of the per-ticket estimates for the work that was kept, which is what the cut
+table below prices and what makes "~1h to restore" meaningful. It is not a claim
+about hours at a keyboard: the two sessions in
+[`docs/transcripts/`](docs/transcripts/) are timestamped and run to roughly three
+and a half hours between them, because most of the build was dispatched to agents
+working concurrently.
+
 So: **this is a subset of its own design, not the whole design.** Where the cuts
 fell into graded material it was depth rather than kind — every layer the brief
 asks for is present and tested, each less exhaustively than it should be.
