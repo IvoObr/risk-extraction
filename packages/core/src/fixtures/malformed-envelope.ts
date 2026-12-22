@@ -35,7 +35,7 @@ export const malformedEnvelope: DisclosureFixture = {
     id: "disc-malformed-envelope",
     title: "Provider returns a malformed envelope (H1 2025)",
     text,
-    origin: "fixture",
+    arrivedAs: "fixture",
     createdAt: "2025-06-30T00:00:00.000Z",
   },
   envelope: MALFORMED_ENVELOPE,

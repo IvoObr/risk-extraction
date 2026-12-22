@@ -125,8 +125,8 @@ const AmountForm = ({
 
   const correction = useRequest(record);
 
-  const figure = Number(amount);
-  const isUsable = amount.trim() !== "" && Number.isFinite(figure);
+  const parsedAmount = Number(amount);
+  const isUsable = amount.trim() !== "" && Number.isFinite(parsedAmount);
 
   return (
     <form
@@ -135,7 +135,7 @@ const AmountForm = ({
         event.preventDefault();
 
         if (isUsable) {
-          void correction.start(figure);
+          void correction.start(parsedAmount);
         }
       }}
     >
@@ -192,10 +192,10 @@ const ReplaceMeasureControl = ({
     submitLabel="Correct this figure"
     busyLabel="Correcting…"
     record={useCallback(
-      async (figure: number) => {
+      async (amount: number) => {
         await replaceMeasure(extractionId, {
           targetId: measure.id,
-          value: { amount: figure, unit: "usd-millions" },
+          value: { amount, unit: "usd-millions" },
           correctedBy: REVIEWER,
         });
 
@@ -221,7 +221,7 @@ const MeasureCard = ({
       <span className="item-period">{measure.period}</span>
       <span className="item-value">{formatAmount(measure)}</span>
     </div>
-    {measure.provenance.source === "disclosure" ? (
+    {measure.provenance.drawnFrom === "disclosure" ? (
       <EvidenceFigure evidence={measure.provenance.evidence} />
     ) : (
       <p className="supplied">
@@ -281,10 +281,10 @@ const SupplyMeasureControl = ({
     submitLabel="Supply this figure"
     busyLabel="Supplying…"
     record={useCallback(
-      async (figure: number) => {
+      async (amount: number) => {
         await supplyMeasure(extractionId, {
           target,
-          value: { amount: figure, unit: "usd-millions" },
+          value: { amount, unit: "usd-millions" },
           suppliedBy: REVIEWER,
         });
 

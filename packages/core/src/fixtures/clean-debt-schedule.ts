@@ -27,7 +27,7 @@ export const cleanDebtSchedule: DisclosureFixture = {
     id: "disc-clean-debt-schedule",
     title: "Clean debt-schedule footnote (FY2024)",
     text,
-    origin: "fixture",
+    arrivedAs: "fixture",
     createdAt: "2024-12-31T00:00:00.000Z",
   },
   envelope: {

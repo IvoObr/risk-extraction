@@ -66,7 +66,7 @@ describe("POST /disclosures", () => {
 
     const disclosure = DisclosureSchema.parse(await created.json());
 
-    expect(disclosure.origin).toBe("pasted");
+    expect(disclosure.arrivedAs).toBe("pasted");
 
     const fetched = await app().request(`/disclosures/${disclosure.id}`);
 
@@ -141,9 +141,9 @@ describe("POST /disclosures/:id/extractions", () => {
     ]);
 
     for (const measure of extraction.measures) {
-      expect(measure.provenance.source).toBe("disclosure");
+      expect(measure.provenance.drawnFrom).toBe("disclosure");
 
-      if (measure.provenance.source === "disclosure") {
+      if (measure.provenance.drawnFrom === "disclosure") {
         expect(measure.provenance.evidence.quote.length).toBeGreaterThan(0);
       }
     }
@@ -183,7 +183,7 @@ describe("POST /disclosures/:id/extractions", () => {
     for (const measure of extraction.measures) {
       expect(measure.period).toBe("FY2023");
 
-      if (measure.provenance.source === "disclosure") {
+      if (measure.provenance.drawnFrom === "disclosure") {
         const { quote, startOffset, endOffset } = measure.provenance.evidence;
 
         expect(text.slice(startOffset, endOffset)).toBe(quote);
@@ -199,7 +199,7 @@ describe("POST /disclosures/:id/extractions", () => {
     const extraction = ExtractionSchema.parse(await response.json());
 
     for (const measure of extraction.measures) {
-      if (measure.provenance.source === "disclosure") {
+      if (measure.provenance.drawnFrom === "disclosure") {
         expect(measure.provenance.evidence.verification).toEqual({
           verified: true,
         });
@@ -226,7 +226,7 @@ describe("POST /disclosures/:id/extractions", () => {
     ]);
 
     const verification = extraction.measures.map((measure) =>
-      measure.provenance.source === "disclosure"
+      measure.provenance.drawnFrom === "disclosure"
         ? measure.provenance.evidence.verification
         : undefined,
     );
@@ -902,7 +902,7 @@ describe("an indeterminate Finding resolved by supplying a Measure", () => {
 
     expect(ebitda).toMatchObject({
       value: { amount: 95, unit: "usd-millions" },
-      provenance: { source: "underwriter", suppliedBy: "j.okafor" },
+      provenance: { drawnFrom: "underwriter", suppliedBy: "j.okafor" },
     });
   });
 

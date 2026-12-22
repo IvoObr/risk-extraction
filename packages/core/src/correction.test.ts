@@ -23,7 +23,7 @@ const extracted = (
   period: "FY2024",
   value: { amount, unit: "usd-millions" },
   provenance: {
-    source: "disclosure",
+    drawnFrom: "disclosure",
     evidence: {
       quote: `${kind} was $${String(amount)} million`,
       startOffset: 0,
@@ -63,7 +63,7 @@ describe("reducing a supply Correction over an Extraction", () => {
 
     expect(ebitda?.value).toEqual({ amount: 95, unit: "usd-millions" });
     expect(ebitda?.provenance).toEqual({
-      source: "underwriter",
+      drawnFrom: "underwriter",
       suppliedBy: "underwriter",
     });
   });
@@ -252,7 +252,7 @@ describe("reducing a replace Correction over an Extraction", () => {
     // supports it.
     expect(ebitda?.value).toEqual({ amount: 88, unit: "usd-millions" });
     expect(ebitda?.provenance).toEqual({
-      source: "underwriter",
+      drawnFrom: "underwriter",
       suppliedBy: "underwriter",
     });
   });

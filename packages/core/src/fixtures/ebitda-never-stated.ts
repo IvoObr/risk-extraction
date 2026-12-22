@@ -32,7 +32,7 @@ export const ebitdaNeverStated: DisclosureFixture = {
     id: "disc-ebitda-never-stated",
     title: "Capital structure with no stated earnings measure (FY2024)",
     text,
-    origin: "fixture",
+    arrivedAs: "fixture",
     createdAt: "2024-12-31T00:00:00.000Z",
   },
   // Two Measures, both soundly cited. The envelope is not malformed and no item

@@ -95,7 +95,7 @@ const suppliedMeasure = (correction: SupplyCorrection): Measure => ({
   value: correction.value,
   // No Evidence, and not an empty one: a figure a human asserted and a figure
   // the filing stated are different kinds of claim (ADR 0005).
-  provenance: { source: "underwriter", suppliedBy: correction.suppliedBy },
+  provenance: { drawnFrom: "underwriter", suppliedBy: correction.suppliedBy },
 });
 
 /**

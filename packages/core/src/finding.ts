@@ -19,7 +19,7 @@ export type MeasureRef = z.infer<typeof MeasureRefSchema>;
 
 /**
  * A Measure a rule actually consumed, recorded so a Finding can say not just
- * what the verdict is but what it rests on: `source` is the Provenance of the
+ * what the verdict is but what it rests on: `drawnFrom` is the Provenance of the
  * Measure, so a verdict resting on a figure an underwriter supplied can be
  * marked as such without re-reading the Extraction.
  */
@@ -28,7 +28,7 @@ export const FindingInputSchema = z.strictObject({
   kind: MeasureKindSchema,
   period: PeriodSchema,
   amount: z.number().finite(),
-  source: z.enum(["disclosure", "underwriter"]),
+  drawnFrom: z.enum(["disclosure", "underwriter"]),
 });
 
 export type FindingInput = z.infer<typeof FindingInputSchema>;
@@ -72,4 +72,4 @@ export type ConcludedFinding = Extract<Finding, { ratio: number }>;
 
 /** True when the verdict rests on a figure an underwriter supplied, not the filing. */
 export const restsOnSuppliedMeasure = (finding: Finding): boolean =>
-  finding.inputs.some((input) => input.source === "underwriter");
+  finding.inputs.some((input) => input.drawnFrom === "underwriter");

@@ -11,7 +11,7 @@ export const DisclosureSchema = z.strictObject({
   id: z.string().min(1),
   title: z.string().min(1),
   text: z.string().min(1),
-  origin: z.enum(["fixture", "pasted"]),
+  arrivedAs: z.enum(["fixture", "pasted"]),
   createdAt: z.iso.datetime(),
 });
 
@@ -29,6 +29,6 @@ export const createDisclosure = (input: CreateDisclosure, now: Date): Disclosure
   id: mintId("disc"),
   title: input.title ?? "Pasted disclosure",
   text: input.text,
-  origin: "pasted",
+  arrivedAs: "pasted",
   createdAt: now.toISOString(),
 });

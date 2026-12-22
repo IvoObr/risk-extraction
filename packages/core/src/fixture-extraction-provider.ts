@@ -72,12 +72,12 @@ export const createFixtureExtractionProvider = (
  * It states no figure it cannot cite and invents no period: text stating no
  * year yields no Measures rather than a guessed one.
  */
-const FIGURE = String.raw`\$\s?([\d,]+(?:\.\d+)?)\s*(billion|million|bn|m)\b`;
+const AMOUNT = String.raw`\$\s?([\d,]+(?:\.\d+)?)\s*(billion|million|bn|m)\b`;
 
 const PATTERNS = [
-  { kind: "total-debt", pattern: String.raw`(?:total|net|gross)\s+debt[^.\n]{0,60}?${FIGURE}` },
-  { kind: "ebitda", pattern: String.raw`(?:adjusted\s+)?ebitda[^.\n]{0,80}?${FIGURE}` },
-  { kind: "interest-expense", pattern: String.raw`interest\s+expense[^.\n]{0,80}?${FIGURE}` },
+  { kind: "total-debt", pattern: String.raw`(?:total|net|gross)\s+debt[^.\n]{0,60}?${AMOUNT}` },
+  { kind: "ebitda", pattern: String.raw`(?:adjusted\s+)?ebitda[^.\n]{0,80}?${AMOUNT}` },
+  { kind: "interest-expense", pattern: String.raw`interest\s+expense[^.\n]{0,80}?${AMOUNT}` },
 ] as const;
 
 const inMillions = (amount: string, magnitude: string): number => {

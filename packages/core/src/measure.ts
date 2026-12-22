@@ -40,21 +40,21 @@ export type MeasureValue = z.infer<typeof MeasureValueSchema>;
  * no passage supports it. Neither shape can be built without its half, so the
  * distinction cannot be dropped by accident downstream.
  */
-export const ProvenanceSchema = z.discriminatedUnion("source", [
+export const ProvenanceSchema = z.discriminatedUnion("drawnFrom", [
   z.strictObject({
-    source: z.literal("disclosure"),
+    drawnFrom: z.literal("disclosure"),
     evidence: EvidenceSchema,
   }),
   z.strictObject({
-    source: z.literal("underwriter"),
+    drawnFrom: z.literal("underwriter"),
     suppliedBy: z.string().min(1),
   }),
 ]);
 
 export type Provenance = z.infer<typeof ProvenanceSchema>;
 
-export type ExtractedProvenance = Extract<Provenance, { source: "disclosure" }>;
-export type SuppliedProvenance = Extract<Provenance, { source: "underwriter" }>;
+export type ExtractedProvenance = Extract<Provenance, { drawnFrom: "disclosure" }>;
+export type SuppliedProvenance = Extract<Provenance, { drawnFrom: "underwriter" }>;
 
 /**
  * A Measure as it appears in an Extraction: identified, so a Correction can

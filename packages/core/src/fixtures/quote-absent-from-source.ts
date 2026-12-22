@@ -34,7 +34,7 @@ export const quoteAbsentFromSource: DisclosureFixture = {
     id: "disc-quote-absent-from-source",
     title: "Commentary with an unsupported citation (FY2024)",
     text,
-    origin: "fixture",
+    arrivedAs: "fixture",
     createdAt: "2024-12-31T00:00:00.000Z",
   },
   envelope: {

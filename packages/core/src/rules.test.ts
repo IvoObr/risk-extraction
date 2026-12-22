@@ -18,7 +18,7 @@ const measure = (kind: MeasureKind, amount: number, period: Period = "FY2024"): 
   period,
   value: { amount, unit: "usd-millions" },
   provenance: {
-    source: "disclosure",
+    drawnFrom: "disclosure",
     evidence: {
       quote: `${kind} was $${String(amount)} million`,
       startOffset: 0,
@@ -227,7 +227,7 @@ describe("a rule whose Measures are absent", () => {
       kind: "ebitda",
       period: "FY2024",
       value: { amount: 100, unit: "usd-millions" },
-      provenance: { source: "underwriter", suppliedBy: "underwriter" },
+      provenance: { drawnFrom: "underwriter", suppliedBy: "underwriter" },
     };
 
     const finding = findingFor(VERITAS_STANDARD_V1, [...withoutEbitda, supplied], "leverage");

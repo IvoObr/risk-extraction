@@ -47,7 +47,7 @@ const inputFor = (measure: Measure): FindingInput => ({
   kind: measure.kind,
   period: measure.period,
   amount: measure.value.amount,
-  source: measure.provenance.source,
+  drawnFrom: measure.provenance.drawnFrom,
 });
 
 const satisfies = (threshold: Threshold, ratio: number): boolean =>

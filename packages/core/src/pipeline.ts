@@ -129,7 +129,7 @@ export const runExtraction = async ({
     measures.push({
       ...rest,
       id: measureItemId(extractionId, index),
-      provenance: { source: "disclosure", evidence: verifyEvidence(evidence, disclosure.text) },
+      provenance: { drawnFrom: "disclosure", evidence: verifyEvidence(evidence, disclosure.text) },
     });
   });
 

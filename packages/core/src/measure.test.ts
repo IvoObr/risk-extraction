@@ -18,7 +18,7 @@ describe("a Measure", () => {
       kind: "total-debt",
       period: "FY2024",
       value: { amount: 420, unit: "usd-millions" },
-      provenance: { source: "disclosure", evidence },
+      provenance: { drawnFrom: "disclosure", evidence },
     });
 
     expect(parsed.success).toBe(true);
@@ -30,7 +30,7 @@ describe("a Measure", () => {
       kind: "ebitda",
       period: "FY2024",
       value: { amount: 96.4, unit: "usd-millions" },
-      provenance: { source: "underwriter", suppliedBy: "a.okonkwo" },
+      provenance: { drawnFrom: "underwriter", suppliedBy: "a.okonkwo" },
     });
 
     expect(parsed.success).toBe(true);
@@ -42,7 +42,7 @@ describe("a Measure", () => {
       kind: "ebitda",
       period: "FY2024",
       value: { amount: 96.4, unit: "usd-millions" },
-      provenance: { source: "disclosure" },
+      provenance: { drawnFrom: "disclosure" },
     });
 
     expect(parsed.success).toBe(false);
@@ -54,7 +54,7 @@ describe("a Measure", () => {
       kind: "ebitda",
       period: "FY2024",
       value: { amount: 96.4, unit: "usd-millions" },
-      provenance: { source: "guessed", evidence },
+      provenance: { drawnFrom: "guessed", evidence },
     });
 
     expect(parsed.success).toBe(false);
@@ -66,7 +66,7 @@ describe("a Measure", () => {
       kind: "ebitda",
       period: "last year",
       value: { amount: 96.4, unit: "usd-millions" },
-      provenance: { source: "disclosure", evidence },
+      provenance: { drawnFrom: "disclosure", evidence },
     });
 
     expect(parsed.success).toBe(false);
