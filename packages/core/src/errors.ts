@@ -6,7 +6,12 @@ import { z } from "zod";
  * with the 502 of ticket 08. Keeping them an enum rather than a free string
  * means a new status has to name itself here.
  */
-export const API_ERROR_CODES = ["invalid_request", "not_found", "internal_error"] as const;
+export const API_ERROR_CODES = [
+  "invalid_request",
+  "not_found",
+  "provider_failed",
+  "internal_error",
+] as const;
 
 export const ApiErrorCodeSchema = z.enum(API_ERROR_CODES);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;

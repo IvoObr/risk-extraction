@@ -12,6 +12,9 @@ export {
   ExtractedMeasureItemSchema,
   ExtractionEnvelopeSchema,
   ExtractionSchema,
+  QUARANTINED_ITEM_KINDS,
+  QuarantinedItemKindSchema,
+  QuarantinedItemSchema,
   measureItemId,
   parseEnvelope,
   validateItem,
@@ -22,6 +25,8 @@ export type {
   Extraction,
   ExtractionEnvelope,
   ItemValidation,
+  QuarantinedItem,
+  QuarantinedItemKind,
 } from "./extraction.js";
 
 export { InvalidEnvelopeError, ProviderUnavailableError } from "./extraction-provider.js";
@@ -64,6 +69,9 @@ export type {
 
 export { runExtraction } from "./pipeline.js";
 export type { RunExtractionOptions } from "./pipeline.js";
+
+export { DEFAULT_RETRY_POLICY, isTransient, sleep } from "./retry.js";
+export type { RetryPolicy } from "./retry.js";
 
 export { seededDraw, seededLatencyMs } from "./seeded-random.js";
 export type { LatencyRange } from "./seeded-random.js";

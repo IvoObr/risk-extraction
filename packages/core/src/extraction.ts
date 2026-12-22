@@ -41,9 +41,9 @@ export type ExtractedMeasureItem = z.infer<typeof ExtractedMeasureItemSchema>;
 
 /**
  * Tier two of ADR 0004. A rejection carries its reason rather than throwing, so
- * the pipeline can keep the items that passed. Ticket 08 is what retains the
- * rejections on the Extraction as quarantined items; here they are the reason a
- * run keeps going.
+ * the pipeline can keep the items that passed and retain the rejection as a
+ * `QuarantinedItem` below. Not throwing is also why an item rejection can never
+ * trigger a retry.
  */
 export type ItemValidation<TItem> =
   | { readonly ok: true; readonly item: TItem }
@@ -73,6 +73,35 @@ export const validateMeasureItem = (raw: unknown): ItemValidation<ExtractedMeasu
   validateItem(ExtractedMeasureItemSchema, raw);
 
 /**
+ * What a quarantined item can be. One list carries both kinds rather than one
+ * list per kind: a reviewer reads "what did the model get wrong", not "what did
+ * it get wrong about covenants", and a third kind of item would be a value here
+ * rather than a fourth field on the Extraction.
+ */
+export const QUARANTINED_ITEM_KINDS = ["measure", "covenant"] as const;
+
+export const QuarantinedItemKindSchema = z.enum(QUARANTINED_ITEM_KINDS);
+export type QuarantinedItemKind = z.infer<typeof QuarantinedItemKindSchema>;
+
+/**
+ * An item tier two rejected: kept beside the Extraction rather than discarded
+ * silently (ADR 0004), carrying why it was rejected and the id its position
+ * would have minted.
+ *
+ * It holds no value. The point of a rejection is that nothing here can be
+ * trusted to be a Measure, so repairing or half-reading it is exactly what ADR
+ * 0004 refuses; `reason` is what a reviewer acts on, and the raw item stays in
+ * the provider's output where it belongs.
+ */
+export const QuarantinedItemSchema = z.strictObject({
+  id: z.string().min(1),
+  itemKind: QuarantinedItemKindSchema,
+  reason: z.string().min(1),
+});
+
+export type QuarantinedItem = z.infer<typeof QuarantinedItemSchema>;
+
+/**
  * Ids are minted when the Extraction is created, not by the provider, and are
  * derived from the Extraction and the item's position in it: stable for the
  * life of the Extraction, which is what a Correction targeting an item needs.
@@ -93,6 +122,12 @@ export const ExtractionSchema = z.strictObject({
     name: z.string().min(1),
   }),
   measures: z.array(MeasureSchema),
+  /**
+   * Items tier two rejected, of any kind. Always present, empty when nothing
+   * was rejected: an absent field and an empty one would say the same thing and
+   * a client would have to handle both.
+   */
+  quarantined: z.array(QuarantinedItemSchema),
 });
 
 export type Extraction = z.infer<typeof ExtractionSchema>;

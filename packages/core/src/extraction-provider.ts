@@ -33,23 +33,33 @@ export interface ExtractionProviderConfig {
   readonly seed: number;
   readonly latencyMs: LatencyRange;
   readonly failures?: ProviderFailureConfig;
+  /**
+   * How the injected latency is taken. Injected so a caller can observe the
+   * latency the seed produced without waiting it out — which is how the suite
+   * exercises a run at the dev latency range without sleeping for seconds.
+   */
+  readonly wait?: (ms: number) => Promise<void>;
 }
 
 /**
- * Failure injection, summoned by configuration rather than by chance. Ticket 08
- * owns the failure paths and the retry policy; it extends this shape (a
- * malformed envelope for a given Disclosure, a transient error on the first N
- * attempts) rather than inventing a second config.
+ * Failure injection, summoned by configuration rather than by chance: a
+ * walkthrough makes the boundary fail by configuring it, with no code change,
+ * and the same configuration fails the same way on every run.
+ *
+ * Both fields name Disclosure ids, or `"*"` for every Disclosure. A failure a
+ * configuration does not name does not happen.
  */
 export interface ProviderFailureConfig {
-  /** Disclosure ids, or `"*"`, for which the provider is unavailable. */
+  /** Disclosures the provider cannot answer for at all. */
   readonly unavailableFor?: readonly string[];
+  /** Disclosures the provider answers for with an envelope this core cannot read. */
+  readonly malformedEnvelopeFor?: readonly string[];
 }
 
 /**
  * A provider that could not answer at all, as distinct from one that answered
- * with something unusable (an invalid envelope) or with one bad item. Ticket 08
- * is what retries this and maps it to 502.
+ * with something unusable (an invalid envelope) or with one bad item. Retried
+ * by the pipeline's retry policy, and answered as 502 by the API.
  */
 export class ProviderUnavailableError extends Error {
   readonly transient = true;
@@ -65,7 +75,7 @@ export class ProviderUnavailableError extends Error {
 
 /**
  * A provider that answered with an envelope this core cannot read. Retried then
- * reported by ticket 08; raised by the pipeline, not by a provider.
+ * reported as 502; raised by the pipeline, not by a provider.
  */
 export class InvalidEnvelopeError extends Error {
   readonly transient = true;
