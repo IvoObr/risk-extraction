@@ -470,8 +470,13 @@ Specifically:
   written as the answers landed, before the next round was asked, so they could
   not drift.
 - **Implementation** was done ticket by ticket from those nine tickets, in
-  dependency order, one commit per vertical slice. The commit history is the
-  ticket order.
+  dependency order, one commit per vertical slice — but **not** in a single line.
+  Tickets 03, 04, 05 and 08 were built concurrently on branches of their own,
+  which left five merge commits and interleaved those four slices in the history.
+  The design session had considered running tickets in parallel and declined it
+  for exactly that reason; the build did it anyway. Both halves are recorded in
+  the [postscript to §8](docs/ai-session-log.md#postscript--point-3-did-not-survive-the-build)
+  of the log.
 - **The scope arithmetic** — including two effort estimates that were wrong and
   were retracted — is in §5 of the log. The decision to hold ~6.5h was taken
   against the recommendation on the record.
@@ -492,7 +497,7 @@ repository is that URL:
 
 | Deliverable | Where |
 | --- | --- |
-| Full TypeScript solution, clean commit history | This repository. One commit per vertical slice, in ticket order. |
+| Full TypeScript solution, clean commit history | This repository. One commit per vertical slice; four of the nine slices were built concurrently, so the history carries five merge commits rather than running flat. See [Where AI assistance was used](#where-ai-assistance-was-used). |
 | Functional TypeScript web UI — submit filings, view risk signals with citations, record human-in-the-loop feedback | `apps/web` (Vite + React 19). `npm run dev`, then <http://localhost:5173>. |
 | TypeScript backend exposing REST endpoints for ingestion, schema-validated extraction and rule evaluation | `apps/api` (Hono) over `packages/core`. See [API](#api). |
 | README with instructions for running both services, executing tests, and notes on architectural trade-offs | This file. |

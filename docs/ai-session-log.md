@@ -525,6 +525,43 @@ The session ends there, with the design written down and no code written. What t
 transcript records as still outstanding at that moment: a retrospective on the two
 defects above, which the user had not yet run.
 
+### Postscript — point 3 did not survive the build
+
+**Not part of the design session.** Added after the implementation session,
+because point 3 records a decision the build reversed within the hour, and a log
+that preserved only the intention would be worse than no log at all.
+
+Tickets 01 and 02 were dispatched one at a time. Then four went out together:
+
+    10:51:56  ticket 01
+    10:59:02  ticket 02
+    11:14:36  ticket 03  ┐
+    11:14:54  ticket 04  │  four agents, all dispatched inside 58 seconds
+    11:15:13  ticket 05  │
+    11:15:34  ticket 08  ┘
+    11:28:35  merge tickets 05 and 08
+    11:33:30  ticket 06
+    11:46:21  ticket 07
+    11:57:59  ticket 09
+
+Both consequences point 3 predicted duly arrived.
+
+The wave left three ticket branches — `ticket/03-evidence-verified`,
+`ticket/05-findings-under-a-policy`, `ticket/08-failure-paths` — and five merge
+commits reconciling them, so the slices from that wave land interleaved rather
+than in ticket order. `git log --graph` shows it plainly: 47 commits, of which 37
+are on the first-parent spine. The spec's "commits per vertical slice, following
+the ticket order" holds for the slices themselves and not for the order they
+appear in.
+
+And all four agents did reach for the same React component. Every one of the five
+merges touches `apps/web/src/App.tsx`, alongside `extraction.ts`, `pipeline.ts`
+and the core's barrel file — the three fan-in merges exist specifically to carry
+ticket 04's Covenants work into the three branches running beside it.
+
+Nothing broke as a result: the slices are intact and the suite is green. What was
+lost is the clean spine, which is the thing point 3 was protecting.
+
 ---
 
 ## What this log is evidence of
