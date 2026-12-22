@@ -1,4 +1,11 @@
-import type { Disclosure, Extraction, Finding, Measure, MeasureRef } from "@workbench/core";
+import type {
+  Covenant,
+  Disclosure,
+  Extraction,
+  Finding,
+  Measure,
+  MeasureRef,
+} from "@workbench/core";
 import { RULES, restsOnSuppliedMeasure } from "@workbench/core";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -13,6 +20,23 @@ const MEASURE_LABELS: Record<Measure["kind"], string> = {
   "interest-expense": "Interest expense",
 };
 
+const COVENANT_LABELS: Record<Covenant["subject"], string> = {
+  "net-leverage-ratio": "Net leverage ratio",
+  "interest-coverage-ratio": "Interest coverage ratio",
+};
+
+// Read as the obligation, not as the schema: a ceiling and a floor.
+const COMPARATOR_LABELS: Record<Covenant["comparator"], string> = {
+  "at-most": "no more than",
+  "at-least": "at least",
+};
+
+const FREQUENCY_LABELS: Record<Covenant["testedEvery"], string> = {
+  quarterly: "Tested quarterly",
+  "semi-annually": "Tested semi-annually",
+  annually: "Tested annually",
+};
+
 const formatAmount = (measure: Measure): string =>
   `$${measure.value.amount.toLocaleString("en-US", { maximumFractionDigits: 1 })}m`;
 
@@ -24,20 +48,13 @@ const MeasureCard = ({ measure }: { measure: Measure }) => (
       <span className="item-value">{formatAmount(measure)}</span>
     </div>
     {measure.provenance.source === "disclosure" ? (
-      <figure className="evidence">
-        <blockquote>{measure.provenance.evidence.quote}</blockquote>
-        <figcaption>
-          characters {measure.provenance.evidence.startOffset}–
-          {measure.provenance.evidence.endOffset}
-        </figcaption>
-      </figure>
+      <EvidenceFigure evidence={measure.provenance.evidence} />
     ) : (
       <p className="supplied">Supplied by {measure.provenance.suppliedBy}; no passage supports it.</p>
     )}
     <p className="item-id">{measure.id}</p>
   </li>
 );
-
 
 /**
  * The Risk Policy this screen evaluates under. One policy ships, so the screen
@@ -132,6 +149,29 @@ const FindingsPane = ({ extractionId }: { extractionId: string }) => {
     </ul>
   );
 };
+
+const EvidenceFigure = ({ evidence }: { evidence: Covenant["evidence"] }) => (
+  <figure className="evidence">
+    <blockquote>{evidence.quote}</blockquote>
+    <figcaption>
+      characters {evidence.startOffset}–{evidence.endOffset}
+    </figcaption>
+  </figure>
+);
+
+const CovenantCard = ({ covenant }: { covenant: Covenant }) => (
+  <li className="item">
+    <div className="item-head">
+      <span className="item-name">{COVENANT_LABELS[covenant.subject]}</span>
+      <span className="item-period">{FREQUENCY_LABELS[covenant.testedEvery]}</span>
+      <span className="item-value">
+        {COMPARATOR_LABELS[covenant.comparator]} {covenant.threshold.toFixed(2)}x
+      </span>
+    </div>
+    <EvidenceFigure evidence={covenant.evidence} />
+    <p className="item-id">{covenant.id}</p>
+  </li>
+);
 
 /**
  * The workbench, one screen and no router: the Disclosure picker and the text
@@ -307,10 +347,22 @@ const ReviewPanes = ({ state }: { state: RequestState<Extraction> }) => {
         )}
       </section>
 
-      {/* Ticket 04 fills this pane from the Covenants on the Extraction. */}
+      {/*
+        Covenants are listed, not evaluated: no rule consumes them and nothing
+        here shows headroom against one. That is a scope decision, not an
+        omission — see the README.
+      */}
       <section aria-labelledby="covenants-heading">
         <h2 id="covenants-heading">Covenants</h2>
-        <p className="muted">No covenants extracted from this disclosure.</p>
+        {extraction.covenants.length === 0 ? (
+          <p className="muted">No covenants extracted from this disclosure.</p>
+        ) : (
+          <ul className="items">
+            {extraction.covenants.map((covenant) => (
+              <CovenantCard key={covenant.id} covenant={covenant} />
+            ))}
+          </ul>
+        )}
       </section>
 
       <section aria-labelledby="findings-heading">

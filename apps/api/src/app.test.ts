@@ -162,6 +162,61 @@ describe("POST /disclosures/:id/extractions", () => {
     }
   });
 
+  it("extracts the Covenants the clean footnote states, each citing its source", async () => {
+    const disclosure = DisclosureSchema.parse(
+      await (await app().request(`/disclosures/${CLEAN_FIXTURE}`)).json(),
+    );
+    const response = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    expect(
+      extraction.covenants.map((covenant) => [
+        covenant.subject,
+        covenant.comparator,
+        covenant.threshold,
+        covenant.testedEvery,
+      ]),
+    ).toEqual([
+      ["net-leverage-ratio", "at-most", 4.5, "quarterly"],
+      ["interest-coverage-ratio", "at-least", 2.5, "quarterly"],
+    ]);
+
+    // Each Covenant is traceable to the passage it was drawn from, the way a
+    // Measure is: the quote is what the Disclosure says at those offsets.
+    for (const covenant of extraction.covenants) {
+      const { quote, startOffset, endOffset } = covenant.evidence;
+
+      expect(disclosure.text.slice(startOffset, endOffset)).toBe(quote);
+    }
+  });
+
+  it("mints an id for every Covenant, distinct from the Measures' within the Extraction", async () => {
+    const response = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await response.json());
+    const ids = [
+      ...extraction.measures.map((measure) => measure.id),
+      ...extraction.covenants.map((covenant) => covenant.id),
+    ];
+
+    expect(extraction.covenants.length).toBe(2);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const covenant of extraction.covenants) {
+      expect(covenant.id.startsWith(`${extraction.id}-c`)).toBe(true);
+    }
+  });
+
+  it("answers an Extraction with no Covenants when the provider states none", async () => {
+    const created = await postJson("/disclosures", {
+      text: "For FY2023 adjusted EBITDA was $80.0 million.",
+    });
+    const disclosure = DisclosureSchema.parse(await created.json());
+
+    const response = await postJson(`/disclosures/${disclosure.id}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    expect(extraction.covenants).toEqual([]);
+  });
+
   it("answers 404 for a Disclosure that does not exist", async () => {
     const response = await postJson("/disclosures/disc-nope/extractions", {});
 
