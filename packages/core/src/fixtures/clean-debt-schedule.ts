@@ -9,8 +9,8 @@ import { spanOf } from "./fixture.js";
  * Numbers appear in one canonical form, millions of US dollars: unit
  * normalisation was cut from scope, so no fixture mixes units.
  *
- * The text also states two covenants. Ticket 04 adds them to the envelope
- * below; the passages they cite are already here to be cited.
+ * The text also states two covenants, a leverage ceiling and a coverage floor,
+ * each cited from the sentence that states it.
  */
 const text = [
   "Note 7 — Debt and capital resources",
@@ -53,6 +53,25 @@ export const cleanDebtSchedule: DisclosureFixture = {
         period: "FY2024",
         value: { amount: 31.5, unit: "usd-millions" },
         evidence: spanOf(text, "interest expense for the same period was $31.5 million"),
+      },
+    ],
+    covenants: [
+      {
+        subject: "net-leverage-ratio",
+        comparator: "at-most",
+        threshold: 4.5,
+        testedEvery: "quarterly",
+        evidence: spanOf(text, "net leverage ratio of not more than 4.50x, tested quarterly"),
+      },
+      {
+        subject: "interest-coverage-ratio",
+        comparator: "at-least",
+        threshold: 2.5,
+        testedEvery: "quarterly",
+        evidence: spanOf(
+          text,
+          "minimum interest coverage ratio of 2.50x, also tested quarterly",
+        ),
       },
     ],
   },

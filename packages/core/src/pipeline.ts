@@ -1,8 +1,15 @@
 import type { Disclosure } from "./disclosure.js";
 import { validationDetails } from "./errors.js";
 import { verifyEvidence } from "./evidence.js";
+import type { Covenant } from "./extraction.js";
 import type { Extraction } from "./extraction.js";
-import { measureItemId, parseEnvelope, validateMeasureItem } from "./extraction.js";
+import {
+  covenantItemId,
+  measureItemId,
+  parseEnvelope,
+  validateCovenantItem,
+  validateMeasureItem,
+} from "./extraction.js";
 import type { ExtractionProvider } from "./extraction-provider.js";
 import { InvalidEnvelopeError } from "./extraction-provider.js";
 import { mintId } from "./ids.js";
@@ -29,8 +36,6 @@ export interface RunExtractionOptions {
  *   flag of `InvalidEnvelopeError` and `ProviderUnavailableError`, and retains
  *   the item-level rejections as quarantined items on the Extraction. A
  *   rejection never retries: it is not transient.
- * - ticket 04 validates `envelope.covenants` alongside the measures, and
- *   verifies their Evidence with the same `verifyEvidence` call.
  */
 export const runExtraction = async ({
   disclosure,
@@ -46,6 +51,7 @@ export const runExtraction = async ({
   }
 
   const measures: Measure[] = [];
+  const covenants: Covenant[] = [];
 
   envelope.data.measures.forEach((item, index) => {
     const validated = validateMeasureItem(item);
@@ -70,11 +76,34 @@ export const runExtraction = async ({
     });
   });
 
+  // Covenants are validated the same way and indexed separately, so a Measure
+  // rejected above does not shift a Covenant's id. Their citations go through
+  // the same verification, so a Covenant cannot carry Evidence the Disclosure
+  // was never checked against either. No rule consumes what this
+  // loop produces: evaluating a Covenant's headroom is deliberately out of
+  // scope (spec, "Cut from scope"), and the schema plus this loop are what a
+  // later covenant rule would be written on top of.
+  (envelope.data.covenants ?? []).forEach((item, index) => {
+    const validated = validateCovenantItem(item);
+
+    if (!validated.ok) {
+      // As above: ticket 08 retains this carrying `validated.reason`.
+      return;
+    }
+
+    covenants.push({
+      ...validated.item,
+      id: covenantItemId(extractionId, index),
+      evidence: verifyEvidence(validated.item.evidence, disclosure.text),
+    });
+  });
+
   return {
     id: extractionId,
     disclosureId: disclosure.id,
     createdAt: now().toISOString(),
     provider: { name: provider.name },
     measures,
+    covenants,
   };
 };

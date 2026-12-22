@@ -20,20 +20,35 @@ export { ApiErrorCodeSchema, ApiErrorSchema, apiError, validationDetails } from 
 export type { ApiError, ApiErrorCode } from "./errors.js";
 
 export {
+  COVENANT_COMPARATORS,
+  COVENANT_SUBJECTS,
+  CovenantComparatorSchema,
+  CovenantSchema,
+  CovenantSubjectSchema,
   ENVELOPE_SCHEMA_VERSION,
+  ExtractedCovenantItemSchema,
   ExtractedMeasureItemSchema,
   ExtractionEnvelopeSchema,
   ExtractionSchema,
+  TEST_FREQUENCIES,
+  TestFrequencySchema,
+  covenantItemId,
   measureItemId,
   parseEnvelope,
+  validateCovenantItem,
   validateItem,
   validateMeasureItem,
 } from "./extraction.js";
 export type {
+  Covenant,
+  CovenantComparator,
+  CovenantSubject,
+  ExtractedCovenantItem,
   ExtractedMeasureItem,
   Extraction,
   ExtractionEnvelope,
   ItemValidation,
+  TestFrequency,
 } from "./extraction.js";
 
 export { InvalidEnvelopeError, ProviderUnavailableError } from "./extraction-provider.js";
