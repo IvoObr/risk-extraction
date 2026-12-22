@@ -1,0 +1,20 @@
+{
+  "name": "@workbench/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@workbench/core": "*",
+    "hono": "^5.0.5"
+  }
+}
