@@ -12,7 +12,14 @@ import { RULES, restsOnSuppliedMeasure } from "@workbench/core";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { analyse, fetchDisclosures, fetchExtraction, fetchFindings, supplyMeasure } from "./api.js";
+import {
+  analyse,
+  fetchDisclosures,
+  fetchExtraction,
+  fetchFindings,
+  replaceMeasure,
+  supplyMeasure,
+} from "./api.js";
 import type { RequestState } from "./useRequest.js";
 import { useRequest } from "./useRequest.js";
 
@@ -43,8 +50,10 @@ const formatAmount = (measure: Measure): string =>
   `$${measure.value.amount.toLocaleString("en-US", { maximumFractionDigits: 1 })}m`;
 
 const MISMATCH_LABELS: Record<EvidenceMismatchReason, string> = {
-  "offsets-outside-disclosure": "the cited characters fall outside this disclosure",
-  "quote-not-at-offsets": "the disclosure does not say this at the cited characters",
+  "offsets-outside-disclosure":
+    "the cited characters fall outside this disclosure",
+  "quote-not-at-offsets":
+    "the disclosure does not say this at the cited characters",
 };
 
 /**
@@ -63,20 +72,149 @@ export const EvidenceFigure = ({ evidence }: { evidence: Evidence }) => {
   const { verification } = evidence;
 
   return (
-    <figure className={verification.verified ? "evidence is-verified" : "evidence is-unverified"}>
+    <figure
+      className={
+        verification.verified
+          ? "evidence is-verified"
+          : "evidence is-unverified"
+      }
+    >
       <blockquote>{evidence.quote}</blockquote>
       <figcaption>
         <span className="evidence-state">
           {verification.verified ? "Verified" : "Unverified"}
         </span>{" "}
         characters {evidence.startOffset}–{evidence.endOffset}
-        {verification.verified ? null : <> · {MISMATCH_LABELS[verification.reason]}</>}
+        {verification.verified ? null : (
+          <> · {MISMATCH_LABELS[verification.reason]}</>
+        )}
       </figcaption>
     </figure>
   );
 };
 
-const MeasureCard = ({ measure }: { measure: Measure }) => (
+/**
+ * Who a Correction is attributed to. There is no sign-in in this workbench, so
+ * the screen cannot name the person at it; what it can do is refuse to
+ * attribute the judgement to the disclosure, which is the distinction ADR 0005
+ * exists to keep. A real deployment replaces this with the session's identity
+ * and nothing else about the Correction changes.
+ */
+const REVIEWER = "this reviewer";
+
+/**
+ * The form both Correction controls are: one figure in $m, one button, and the
+ * failure reported against the control the underwriter used rather than left to
+ * go stale somewhere else on the screen. `supply` and `replace` differ in what
+ * they target and in nothing a reviewer types, so they share this.
+ */
+const AmountForm = ({
+  label,
+  placeholder,
+  submitLabel,
+  busyLabel,
+  record,
+}: {
+  label: string;
+  placeholder: string;
+  submitLabel: string;
+  busyLabel: string;
+  record: (amount: number) => Promise<void>;
+}) => {
+  const [amount, setAmount] = useState("");
+
+  const correction = useRequest(record);
+
+  const figure = Number(amount);
+  const isUsable = amount.trim() !== "" && Number.isFinite(figure);
+
+  return (
+    <form
+      className="correction-control"
+      onSubmit={(event) => {
+        event.preventDefault();
+
+        if (isUsable) {
+          void correction.start(figure);
+        }
+      }}
+    >
+      <label>
+        <span>{label}</span>
+        <input
+          type="number"
+          step="any"
+          value={amount}
+          placeholder={placeholder}
+          onChange={(event) => {
+            setAmount(event.target.value);
+          }}
+        />
+      </label>
+      <button
+        type="submit"
+        disabled={!isUsable || correction.state.status === "loading"}
+      >
+        {correction.state.status === "loading" ? busyLabel : submitLabel}
+      </button>
+      {correction.state.status === "error" ? (
+        <p className="error" role="alert">
+          {correction.state.message}
+        </p>
+      ) : null}
+    </form>
+  );
+};
+
+/**
+ * The control on every Measure: an underwriter who reads the quote beside the
+ * figure and judges the figure wrong overrides it here, against the item's own
+ * id.
+ *
+ * What the model produced is not shown twice over — the figure on the card is
+ * the view's, and the base Extraction is where the original stays retrievable
+ * (`?raw=true`). Recording the Correction is only half of it: the view and the
+ * verdicts are both re-read afterwards, because the figure just overridden is
+ * what the rules are now judged on.
+ */
+const ReplaceMeasureControl = ({
+  extractionId,
+  measure,
+  onCorrected,
+}: {
+  extractionId: string;
+  measure: Measure;
+  onCorrected: () => Promise<void>;
+}) => (
+  <AmountForm
+    label="Correct this figure, in $m"
+    placeholder={String(measure.value.amount)}
+    submitLabel="Correct this figure"
+    busyLabel="Correcting…"
+    record={useCallback(
+      async (figure: number) => {
+        await replaceMeasure(extractionId, {
+          targetId: measure.id,
+          value: { amount: figure, unit: "usd-millions" },
+          correctedBy: REVIEWER,
+        });
+
+        await onCorrected();
+      },
+      [extractionId, measure.id, onCorrected],
+    )}
+  />
+);
+
+const MeasureCard = ({
+  measure,
+  extractionId,
+  onCorrected,
+}: {
+  measure: Measure;
+  extractionId: string;
+  onCorrected: () => Promise<void>;
+}) => (
   <li className="item">
     <div className="item-head">
       <span className="item-name">{MEASURE_LABELS[measure.kind]}</span>
@@ -86,9 +224,16 @@ const MeasureCard = ({ measure }: { measure: Measure }) => (
     {measure.provenance.source === "disclosure" ? (
       <EvidenceFigure evidence={measure.provenance.evidence} />
     ) : (
-      <p className="supplied">Supplied by {measure.provenance.suppliedBy}; no passage supports it.</p>
+      <p className="supplied">
+        Supplied by {measure.provenance.suppliedBy}; no passage supports it.
+      </p>
     )}
     <p className="item-id">{measure.id}</p>
+    <ReplaceMeasureControl
+      extractionId={extractionId}
+      measure={measure}
+      onCorrected={onCorrected}
+    />
   </li>
 );
 
@@ -112,15 +257,6 @@ const describeMeasureRef = (ref: MeasureRef): string =>
   `${MEASURE_LABELS[ref.kind]} for ${ref.period}`;
 
 /**
- * Who the supplied figure is attributed to. There is no sign-in in this
- * workbench, so the screen cannot name the person at it; what it can do is
- * refuse to attribute the figure to the disclosure, which is the distinction
- * ADR 0005 exists to keep. A real deployment replaces this with the session's
- * identity and nothing else about the Correction changes.
- */
-const SUPPLIED_BY = "this reviewer";
-
-/**
  * The control an indeterminate Finding raises: one per Measure the rule could
  * not find, asking for exactly that kind and period.
  *
@@ -138,61 +274,26 @@ const SupplyMeasureControl = ({
   extractionId: string;
   target: MeasureRef;
   onSupplied: () => Promise<void>;
-}) => {
-  const [amount, setAmount] = useState("");
-
-  const supply = useRequest(
-    useCallback(
+}) => (
+  <AmountForm
+    label={`${describeMeasureRef(target)}, in $m`}
+    placeholder="e.g. 95.0"
+    submitLabel="Supply this figure"
+    busyLabel="Supplying…"
+    record={useCallback(
       async (figure: number) => {
         await supplyMeasure(extractionId, {
           target,
           value: { amount: figure, unit: "usd-millions" },
-          suppliedBy: SUPPLIED_BY,
+          suppliedBy: REVIEWER,
         });
 
         await onSupplied();
       },
       [extractionId, target, onSupplied],
-    ),
-  );
-
-  const figure = Number(amount);
-  const isUsable = amount.trim() !== "" && Number.isFinite(figure);
-
-  return (
-    <form
-      className="supply-control"
-      onSubmit={(event) => {
-        event.preventDefault();
-
-        if (isUsable) {
-          void supply.start(figure);
-        }
-      }}
-    >
-      <label>
-        <span>{describeMeasureRef(target)}, in $m</span>
-        <input
-          type="number"
-          step="any"
-          value={amount}
-          placeholder="e.g. 95.0"
-          onChange={(event) => {
-            setAmount(event.target.value);
-          }}
-        />
-      </label>
-      <button type="submit" disabled={!isUsable || supply.state.status === "loading"}>
-        {supply.state.status === "loading" ? "Supplying…" : "Supply this figure"}
-      </button>
-      {supply.state.status === "error" ? (
-        <p className="error" role="alert">
-          {supply.state.message}
-        </p>
-      ) : null}
-    </form>
-  );
-};
+    )}
+  />
+);
 
 const FindingCard = ({
   finding,
@@ -218,8 +319,8 @@ const FindingCard = ({
       <>
         <p className="supplied">
           Could not reach a verdict: this disclosure does not state{" "}
-          {finding.missing.map(describeMeasureRef).join(", or ")}. Supply the figure to
-          resolve it.
+          {finding.missing.map(describeMeasureRef).join(", or ")}. Supply the
+          figure to resolve it.
         </p>
         {finding.missing.map((ref) => (
           <SupplyMeasureControl
@@ -253,9 +354,16 @@ const FindingCard = ({
  */
 const FindingsPane = ({
   extractionId,
+  revision,
   onCorrection,
 }: {
   extractionId: string;
+  /**
+   * Bumped by a Correction recorded elsewhere on the screen — a figure replaced
+   * on a Measure card. The verdicts rest on the Measures, so they are re-read
+   * when the Measures move, wherever the judgement that moved them was made.
+   */
+  revision: number;
   onCorrection: () => Promise<void>;
 }) => {
   const findings = useRequest(fetchFindings);
@@ -263,7 +371,7 @@ const FindingsPane = ({
 
   useEffect(() => {
     void start(extractionId, POLICY_NAME);
-  }, [start, extractionId]);
+  }, [start, extractionId, revision]);
 
   // A Correction invalidates two reads, not one: these verdicts, and the
   // Measures pane above them. Both are re-run from here, because this is where
@@ -290,7 +398,9 @@ const FindingsPane = ({
   }
 
   if (findings.state.data.length === 0) {
-    return <p className="muted">No measures to evaluate under {POLICY_NAME}.</p>;
+    return (
+      <p className="muted">No measures to evaluate under {POLICY_NAME}.</p>
+    );
   }
 
   return (
@@ -311,9 +421,12 @@ const CovenantCard = ({ covenant }: { covenant: Covenant }) => (
   <li className="item">
     <div className="item-head">
       <span className="item-name">{COVENANT_LABELS[covenant.subject]}</span>
-      <span className="item-period">{FREQUENCY_LABELS[covenant.testedEvery]}</span>
+      <span className="item-period">
+        {FREQUENCY_LABELS[covenant.testedEvery]}
+      </span>
       <span className="item-value">
-        {COMPARATOR_LABELS[covenant.comparator]} {covenant.threshold.toFixed(2)}x
+        {COMPARATOR_LABELS[covenant.comparator]} {covenant.threshold.toFixed(2)}
+        x
       </span>
     </div>
     <EvidenceFigure evidence={covenant.evidence} />
@@ -418,8 +531,8 @@ export const App = () => {
       <header>
         <h1>Underwriting Workbench</h1>
         <p>
-          Extract Measures from a disclosure and trace every figure back to the passage it was
-          drawn from.
+          Extract Measures from a disclosure and trace every figure back to the
+          passage it was drawn from.
         </p>
       </header>
 
@@ -427,7 +540,9 @@ export const App = () => {
         <form className="source" onSubmit={submit}>
           <section aria-labelledby="corpus-heading">
             <h2 id="corpus-heading">Disclosure</h2>
-            {corpus.state.status === "loading" ? <p className="muted">Loading disclosures…</p> : null}
+            {corpus.state.status === "loading" ? (
+              <p className="muted">Loading disclosures…</p>
+            ) : null}
             {corpus.state.status === "error" ? (
               <p className="error">{corpus.state.message}</p>
             ) : null}
@@ -461,11 +576,20 @@ export const App = () => {
               }}
             />
             <div className="actions">
-              <button type="submit" disabled={text.trim() === "" || extraction.state.status === "loading"}>
-                {extraction.state.status === "loading" ? "Analysing…" : "Run analysis"}
+              <button
+                type="submit"
+                disabled={
+                  text.trim() === "" || extraction.state.status === "loading"
+                }
+              >
+                {extraction.state.status === "loading"
+                  ? "Analysing…"
+                  : "Run analysis"}
               </button>
               {isEdited && text.trim() !== "" ? (
-                <span className="muted">Analysed as a new pasted disclosure.</span>
+                <span className="muted">
+                  Analysed as a new pasted disclosure.
+                </span>
               ) : null}
             </div>
           </section>
@@ -475,7 +599,11 @@ export const App = () => {
           {/* A failed extraction is retried from here, over the same text: the
               provider is non-deterministic in principle, so trying again is a
               real answer and not just a way to see the same error twice. */}
-          <ReviewPanes state={displayed} onRetry={run} onCorrection={refreshView} />
+          <ReviewPanes
+            state={displayed}
+            onRetry={run}
+            onCorrection={refreshView}
+          />
         </div>
       </div>
     </main>
@@ -491,8 +619,21 @@ const ReviewPanes = ({
   onRetry: () => void;
   onCorrection: () => Promise<void>;
 }) => {
+  // A Correction invalidates two reads: the view, which `onCorrection` re-runs,
+  // and the verdicts, which the Findings pane runs itself. Counting Corrections
+  // is what tells that pane to run again — the Findings pane fetching its own
+  // verdicts is why it cannot be told by handing it data.
+  const [corrections, setCorrections] = useState(0);
+
+  const recordCorrection = useCallback(async () => {
+    await onCorrection();
+    setCorrections((count) => count + 1);
+  }, [onCorrection]);
+
   if (state.status === "idle") {
-    return <p className="muted">No analysis yet. Pick a disclosure and run one.</p>;
+    return (
+      <p className="muted">No analysis yet. Pick a disclosure and run one.</p>
+    );
   }
 
   if (state.status === "loading") {
@@ -544,11 +685,18 @@ const ReviewPanes = ({
       <section aria-labelledby="measures-heading">
         <h2 id="measures-heading">Measures</h2>
         {extraction.measures.length === 0 ? (
-          <p className="muted">No measures were extracted from this disclosure.</p>
+          <p className="muted">
+            No measures were extracted from this disclosure.
+          </p>
         ) : (
           <ul className="items">
             {extraction.measures.map((measure) => (
-              <MeasureCard key={measure.id} measure={measure} />
+              <MeasureCard
+                key={measure.id}
+                measure={measure}
+                extractionId={extraction.id}
+                onCorrected={recordCorrection}
+              />
             ))}
           </ul>
         )}
@@ -574,7 +722,11 @@ const ReviewPanes = ({
 
       <section aria-labelledby="findings-heading">
         <h2 id="findings-heading">Findings</h2>
-        <FindingsPane extractionId={extraction.id} onCorrection={onCorrection} />
+        <FindingsPane
+          extractionId={extraction.id}
+          revision={corrections}
+          onCorrection={onCorrection}
+        />
       </section>
 
       <p className="muted">

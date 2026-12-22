@@ -1,4 +1,11 @@
-import type { Correction, Disclosure, Extraction, Finding, MeasureRef, MeasureValue } from "@workbench/core";
+import type {
+  Correction,
+  Disclosure,
+  Extraction,
+  Finding,
+  MeasureRef,
+  MeasureValue,
+} from "@workbench/core";
 import {
   ApiErrorSchema,
   CorrectionSchema,
@@ -28,7 +35,9 @@ export class ApiRequestError extends Error {
   }
 }
 
-const DisclosureListSchema = z.object({ disclosures: z.array(DisclosureSchema) });
+const DisclosureListSchema = z.object({
+  disclosures: z.array(DisclosureSchema),
+});
 const FindingListSchema = z.object({ findings: z.array(FindingSchema) });
 
 const request = async <TParsed>(
@@ -43,7 +52,10 @@ const request = async <TParsed>(
     const parsed = ApiErrorSchema.safeParse(body);
 
     throw parsed.success
-      ? new ApiRequestError(parsed.data.error.message, parsed.data.error.details ?? [])
+      ? new ApiRequestError(
+          parsed.data.error.message,
+          parsed.data.error.details ?? [],
+        )
       : new ApiRequestError(`The service answered ${String(response.status)}`);
   }
 
@@ -52,7 +64,9 @@ const request = async <TParsed>(
   if (!parsed.success) {
     throw new ApiRequestError(
       "The service answered with something this screen cannot read",
-      parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
+      parsed.error.issues.map(
+        (issue) => `${issue.path.join(".")}: ${issue.message}`,
+      ),
     );
   }
 
@@ -72,7 +86,11 @@ export const createDisclosure = (text: string): Promise<Disclosure> =>
   request("/disclosures", DisclosureSchema, postJson({ text }));
 
 export const runExtraction = (disclosureId: string): Promise<Extraction> =>
-  request(`/disclosures/${disclosureId}/extractions`, ExtractionSchema, postJson({}));
+  request(
+    `/disclosures/${disclosureId}/extractions`,
+    ExtractionSchema,
+    postJson({}),
+  );
 
 /**
  * The Extraction as it stands: the immutable base with its Correction log
@@ -103,6 +121,26 @@ export const supplyMeasure = (
   );
 
 /**
+ * Records a `replace`: the underwriter overriding a figure the disclosure does
+ * state and the model read, naming the item by the id it was minted with. The
+ * service answers 422 if that id names nothing, which reaches the screen as an
+ * `ApiRequestError` against the control the underwriter used.
+ */
+export const replaceMeasure = (
+  extractionId: string,
+  input: {
+    readonly targetId: string;
+    readonly value: MeasureValue;
+    readonly correctedBy: string;
+  },
+): Promise<Correction> =>
+  request(
+    `/extractions/${extractionId}/corrections`,
+    CorrectionSchema,
+    postJson({ kind: "replace", ...input }),
+  );
+
+/**
  * Findings are a read of an Extraction under a named Risk Policy, so the policy
  * is part of the request rather than something the service picks: the screen
  * shows which thresholds produced each verdict because it asked for them.
@@ -127,7 +165,8 @@ export const analyse = async (input: {
   readonly disclosureId: string | undefined;
   readonly text: string;
 }): Promise<Extraction> => {
-  const disclosureId = input.disclosureId ?? (await createDisclosure(input.text)).id;
+  const disclosureId =
+    input.disclosureId ?? (await createDisclosure(input.text)).id;
 
   return runExtraction(disclosureId);
 };

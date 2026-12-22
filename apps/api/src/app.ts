@@ -217,11 +217,11 @@ export const createApp = ({
     // The target is checked against the view rather than the base: a Measure an
     // earlier `supply` created is on screen with an id of its own, and
     // correcting one is the same judgement as correcting an extracted figure.
+    const request = parsed.data;
+
     if (
-      parsed.data.kind === "replace" &&
-      !viewOf(extraction).measures.some(
-        (measure) => measure.id === parsed.data.targetId,
-      )
+      request.kind === "replace" &&
+      !viewOf(extraction).measures.some((measure) => measure.id === request.targetId)
     ) {
       // 422 rather than 400: the body is well formed and says exactly what it
       // means, and rather than 404, because the Extraction in the path is real.
@@ -229,7 +229,7 @@ export const createApp = ({
       return c.json(
         apiError(
           "unprocessable_item",
-          `Extraction '${id}' holds no item with id '${parsed.data.targetId}'`,
+          `Extraction '${id}' holds no item with id '${request.targetId}'`,
         ),
         422,
       );
@@ -239,7 +239,7 @@ export const createApp = ({
       id: mintId("corr"),
       extractionId: id,
       recordedAt: new Date().toISOString(),
-      ...parsed.data,
+      ...request,
     };
 
     return c.json(appendCorrection(correction), 201);

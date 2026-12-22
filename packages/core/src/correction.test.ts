@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Correction } from "./correction.js";
+import type { Correction, ReplaceCorrection } from "./correction.js";
 import { reduceCorrections, suppliedMeasureId } from "./correction.js";
 import type { Extraction } from "./extraction.js";
 import { restsOnSuppliedMeasure } from "./finding.js";
@@ -171,7 +171,7 @@ describe("a supply Correction against the rule that could not reach a verdict", 
   });
 });
 
-const replaceTotalDebt = (amount: number, id = "corr-000010"): Correction => ({
+const replaceTotalDebt = (amount: number, id = "corr-000010"): ReplaceCorrection => ({
   id,
   extractionId: "ext-000001",
   recordedAt: "2025-01-03T00:00:00.000Z",
