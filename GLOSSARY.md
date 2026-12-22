@@ -38,8 +38,9 @@ _Avoid_: citation, quote, source, provenance
 ### Review
 
 **Correction**:
-An underwriter's judgement recorded against one item of an Extraction, either
-replacing its value or flagging it as wrong without supplying a replacement.
+An underwriter's judgement recorded against one item of an Extraction: replacing
+its value, supplying a value the Extraction lacks, or flagging the item as wrong
+without offering a replacement.
 _Avoid_: edit, fix, override, feedback
 
 **Risk Policy**:
@@ -50,3 +51,8 @@ _Avoid_: ruleset, config, thresholds, limits
 **Finding**:
 The verdict of one rule evaluated against one Extraction under one Risk Policy.
 _Avoid_: risk signal, flag, alert, violation, red flag
+
+**Indeterminate**:
+The verdict of a Finding whose rule could not reach a conclusion because the
+Measures it depends on were absent, as distinct from a borrower found compliant.
+_Avoid_: unknown, n/a, inconclusive, skipped
