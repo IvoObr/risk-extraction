@@ -16,6 +16,20 @@ export type {
   EvidenceVerification,
 } from "./evidence.js";
 
+export {
+  FindingInputSchema,
+  FindingSchema,
+  MeasureRefSchema,
+  restsOnSuppliedMeasure,
+} from "./finding.js";
+export type {
+  ConcludedFinding,
+  Finding,
+  FindingInput,
+  IndeterminateFinding,
+  MeasureRef,
+} from "./finding.js";
+
 export { ApiErrorCodeSchema, ApiErrorSchema, apiError, validationDetails } from "./errors.js";
 export type { ApiError, ApiErrorCode } from "./errors.js";
 
@@ -91,6 +105,28 @@ export type {
 
 export { runExtraction } from "./pipeline.js";
 export type { RunExtractionOptions } from "./pipeline.js";
+
+export {
+  PolicyRefSchema,
+  RULE_IDS,
+  RiskPolicySchema,
+  RuleIdSchema,
+  ThresholdSchema,
+  VERITAS_STANDARD_V1,
+  findRiskPolicy,
+  policyRef,
+  riskPolicies,
+} from "./risk-policy.js";
+export type { PolicyRef, RiskPolicy, RuleId, Threshold } from "./risk-policy.js";
+
+export {
+  INTEREST_COVERAGE_RULE,
+  LEVERAGE_RULE,
+  RULES,
+  evaluate,
+  evaluateRule,
+} from "./rules.js";
+export type { EvaluationInput, Rule } from "./rules.js";
 
 export { seededDraw, seededLatencyMs } from "./seeded-random.js";
 export type { LatencyRange } from "./seeded-random.js";

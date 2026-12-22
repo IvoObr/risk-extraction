@@ -1,5 +1,5 @@
-import type { Disclosure, Extraction } from "@workbench/core";
-import { ApiErrorSchema, DisclosureSchema, ExtractionSchema } from "@workbench/core";
+import type { Disclosure, Extraction, Finding } from "@workbench/core";
+import { ApiErrorSchema, DisclosureSchema, ExtractionSchema, FindingSchema } from "@workbench/core";
 import { z } from "zod";
 
 /**
@@ -23,6 +23,7 @@ export class ApiRequestError extends Error {
 }
 
 const DisclosureListSchema = z.object({ disclosures: z.array(DisclosureSchema) });
+const FindingListSchema = z.object({ findings: z.array(FindingSchema) });
 
 const request = async <TParsed>(
   path: string,
@@ -66,6 +67,22 @@ export const createDisclosure = (text: string): Promise<Disclosure> =>
 
 export const runExtraction = (disclosureId: string): Promise<Extraction> =>
   request(`/disclosures/${disclosureId}/extractions`, ExtractionSchema, postJson({}));
+
+/**
+ * Findings are a read of an Extraction under a named Risk Policy, so the policy
+ * is part of the request rather than something the service picks: the screen
+ * shows which thresholds produced each verdict because it asked for them.
+ */
+export const fetchFindings = async (
+  extractionId: string,
+  policy: string,
+): Promise<readonly Finding[]> =>
+  (
+    await request(
+      `/extractions/${extractionId}/findings?policy=${encodeURIComponent(policy)}`,
+      FindingListSchema,
+    )
+  ).findings;
 
 /**
  * Analysing text an underwriter edited means first recording it as a

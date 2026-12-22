@@ -4,6 +4,9 @@ import {
   apiError,
   createDisclosure,
   createFixtureExtractionProvider,
+  evaluate,
+  findRiskPolicy,
+  riskPolicies,
   runExtraction,
   validationDetails,
 } from "@workbench/core";
@@ -33,8 +36,7 @@ export interface AppOptions {
  *
  * Failures answer with the shared error body from `core`, so the client parses
  * them as strictly as it parses successes. Endpoints arrive with the ticket
- * that needs them: Findings and policies with ticket 05, Corrections and
- * `?raw=true` with 06 and 07.
+ * that needs them: Corrections and `?raw=true` with ticket 06.
  */
 export const createApp = ({ provider = createFixtureExtractionProvider() }: AppOptions = {}) => {
   const app = new Hono();
@@ -91,6 +93,43 @@ export const createApp = ({ provider = createFixtureExtractionProvider() }: AppO
     return extraction === undefined
       ? c.json(apiError("not_found", `No Extraction with id '${id}'`), 404)
       : c.json(extraction);
+  });
+
+  app.get("/policies", (c) => c.json({ policies: riskPolicies }));
+
+  // Evaluation is a GET: a pure function of an Extraction's Measures and a
+  // policy (spec, "API"). It writes nothing, so asking twice gives the same
+  // answer. The policy is named explicitly rather than defaulted — a verdict
+  // that does not say which thresholds produced it is worth nothing to an
+  // underwriter, and that starts with the caller saying which it asked for.
+  app.get("/extractions/:id/findings", (c) => {
+    const id = c.req.param("id");
+    const extraction = findExtraction(id);
+
+    if (extraction === undefined) {
+      return c.json(apiError("not_found", `No Extraction with id '${id}'`), 404);
+    }
+
+    const name = c.req.query("policy");
+
+    if (name === undefined || name === "") {
+      return c.json(
+        apiError("invalid_request", "A Risk Policy must be named", [
+          "policy: required query parameter",
+        ]),
+        400,
+      );
+    }
+
+    const policy = findRiskPolicy(name);
+
+    if (policy === undefined) {
+      return c.json(apiError("not_found", `No Risk Policy named '${name}'`), 404);
+    }
+
+    // Ticket 06 evaluates the view the Correction log reduces to in place of
+    // `extraction.measures`; the call itself does not change.
+    return c.json({ findings: evaluate(policy, extraction.measures) });
   });
 
   app.notFound((c) => c.json(apiError("not_found", `No route for ${c.req.path}`), 404));

@@ -4,12 +4,15 @@ import type {
   Evidence,
   EvidenceMismatchReason,
   Extraction,
+  Finding,
   Measure,
+  MeasureRef,
 } from "@workbench/core";
+import { RULES, restsOnSuppliedMeasure } from "@workbench/core";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { analyse, fetchDisclosures } from "./api.js";
+import { analyse, fetchDisclosures, fetchFindings } from "./api.js";
 import type { RequestState } from "./useRequest.js";
 import { useRequest } from "./useRequest.js";
 
@@ -88,6 +91,100 @@ const MeasureCard = ({ measure }: { measure: Measure }) => (
     <p className="item-id">{measure.id}</p>
   </li>
 );
+
+/**
+ * The Risk Policy this screen evaluates under. One policy ships, so the screen
+ * names it rather than offering a picker; it is still sent on every request,
+ * because a Finding that cannot say which thresholds produced it is not worth
+ * showing an underwriter.
+ */
+const POLICY_NAME = "veritas-standard-v1";
+
+const VERDICT_LABELS: Record<Finding["verdict"], string> = {
+  compliant: "Compliant",
+  "in-breach": "In breach",
+  indeterminate: "Indeterminate",
+};
+
+const formatRatio = (ratio: number): string => `${ratio.toFixed(2)}x`;
+
+const describeMeasureRef = (ref: MeasureRef): string =>
+  `${MEASURE_LABELS[ref.kind]} for ${ref.period}`;
+
+const FindingCard = ({ finding }: { finding: Finding }) => (
+  <li className="item">
+    <div className="item-head">
+      <span className="item-name">{RULES[finding.ruleId].label}</span>
+      <span className="item-period">{finding.period}</span>
+      <span className={`item-value verdict verdict-${finding.verdict}`}>
+        {VERDICT_LABELS[finding.verdict]}
+      </span>
+    </div>
+    {finding.verdict === "indeterminate" ? (
+      // ADR 0003: the verdict names what it could not find, so the prompt an
+      // underwriter answers is the Measure the rule actually needs. Ticket 06
+      // turns this into a control that supplies it.
+      <p className="supplied">
+        Could not reach a verdict: this disclosure does not state{" "}
+        {finding.missing.map(describeMeasureRef).join(", or ")}.
+      </p>
+    ) : (
+      <p className="supplied">
+        {formatRatio(finding.ratio)} against a {finding.threshold.bound} of{" "}
+        {formatRatio(finding.threshold.limit)}.
+        {restsOnSuppliedMeasure(finding)
+          ? " Rests on a figure supplied by an underwriter, not stated in the disclosure."
+          : ""}
+      </p>
+    )}
+    <p className="item-id">
+      {finding.policy.name} · version {finding.policy.version}
+    </p>
+  </li>
+);
+
+/**
+ * Findings are fetched here rather than handed down, because evaluation is a
+ * separate read of a separate endpoint: the Extraction can be on screen while
+ * the verdicts are still loading, and a failed evaluation must not read as a
+ * failed extraction.
+ */
+const FindingsPane = ({ extractionId }: { extractionId: string }) => {
+  const findings = useRequest(fetchFindings);
+  const start = findings.start;
+
+  useEffect(() => {
+    void start(extractionId, POLICY_NAME);
+  }, [start, extractionId]);
+
+  if (findings.state.status === "loading" || findings.state.status === "idle") {
+    return (
+      <p className="muted" role="status">
+        Evaluating against {POLICY_NAME}…
+      </p>
+    );
+  }
+
+  if (findings.state.status === "error") {
+    return (
+      <div className="error" role="alert">
+        <p>Evaluation failed: {findings.state.message}</p>
+      </div>
+    );
+  }
+
+  if (findings.state.data.length === 0) {
+    return <p className="muted">No measures to evaluate under {POLICY_NAME}.</p>;
+  }
+
+  return (
+    <ul className="items">
+      {findings.state.data.map((finding) => (
+        <FindingCard key={`${finding.period}-${finding.ruleId}`} finding={finding} />
+      ))}
+    </ul>
+  );
+};
 
 const CovenantCard = ({ covenant }: { covenant: Covenant }) => (
   <li className="item">
@@ -295,10 +392,9 @@ const ReviewPanes = ({ state }: { state: RequestState<Extraction> }) => {
         )}
       </section>
 
-      {/* Ticket 05 fills this pane from the Findings of a Risk Policy. */}
       <section aria-labelledby="findings-heading">
         <h2 id="findings-heading">Findings</h2>
-        <p className="muted">Evaluation against a risk policy is not wired up yet.</p>
+        <FindingsPane extractionId={extraction.id} />
       </section>
 
       <p className="muted">
