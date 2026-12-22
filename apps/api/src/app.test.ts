@@ -1,20 +1,203 @@
+import {
+  ApiErrorSchema,
+  DisclosureSchema,
+  ExtractionSchema,
+  createFixtureExtractionProvider,
+} from "@workbench/core";
 import { describe, expect, it } from "vitest";
 
 import { createApp } from "./app.js";
 
 // The API seam: requests are injected in-process, no port is bound and nothing
-// reaches the network.
-describe("the API service", () => {
+// reaches the network. Responses are parsed against the shared schemas, so a
+// response the client could not read fails here.
+const app = () =>
+  createApp({
+    // Seeded, with the latency turned off: the dev configuration's injected
+    // delay is what the loading state is for, not what the suite waits on.
+    provider: createFixtureExtractionProvider({ seed: 1, latencyMs: { min: 0, max: 0 } }),
+  });
+
+const CLEAN_FIXTURE = "disc-clean-debt-schedule";
+
+const postJson = (path: string, body: unknown) =>
+  app().request(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+describe("GET /disclosures", () => {
+  it("lists the seeded corpus", async () => {
+    const response = await app().request("/disclosures");
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+
+    const disclosures = DisclosureSchema.array().parse(
+      (body as { disclosures: unknown }).disclosures,
+    );
+
+    expect(disclosures.map((disclosure) => disclosure.id)).toContain(CLEAN_FIXTURE);
+  });
+});
+
+describe("POST /disclosures", () => {
+  it("creates a Disclosure from pasted text and serves it back by id", async () => {
+    const created = await postJson("/disclosures", {
+      title: "Pasted footnote",
+      text: "In FY2024 the Company had total debt of $500.0 million.",
+    });
+
+    expect(created.status).toBe(201);
+
+    const disclosure = DisclosureSchema.parse(await created.json());
+
+    expect(disclosure.origin).toBe("pasted");
+
+    const fetched = await app().request(`/disclosures/${disclosure.id}`);
+
+    expect(fetched.status).toBe(200);
+    await expect(fetched.json()).resolves.toEqual(disclosure);
+  });
+
+  it("rejects a body failing schema validation with 400, naming what failed", async () => {
+    const response = await postJson("/disclosures", { text: "" });
+
+    expect(response.status).toBe(400);
+
+    const body = ApiErrorSchema.parse(await response.json());
+
+    expect(body.error.code).toBe("invalid_request");
+    expect(body.error.details?.join(" ")).toMatch(/text/u);
+  });
+
+  it("rejects a body that is not an object, and one carrying unknown fields", async () => {
+    await expect(postJson("/disclosures", "just a string")).resolves.toHaveProperty("status", 400);
+    await expect(
+      postJson("/disclosures", { text: "ok", mood: "hopeful" }),
+    ).resolves.toHaveProperty("status", 400);
+  });
+
+  it("rejects a body that is not JSON at all with 400, not 500", async () => {
+    const response = await app().request("/disclosures", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{ not json",
+    });
+
+    expect(response.status).toBe(400);
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("invalid_request");
+  });
+});
+
+describe("GET /disclosures/:id", () => {
+  it("answers 404 for a Disclosure that does not exist", async () => {
+    const response = await app().request("/disclosures/disc-nope");
+
+    expect(response.status).toBe(404);
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("not_found");
+  });
+});
+
+describe("POST /disclosures/:id/extractions", () => {
+  it("extracts the Measures the clean footnote states, each citing its source", async () => {
+    const response = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+
+    expect(response.status).toBe(201);
+
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    expect(extraction.disclosureId).toBe(CLEAN_FIXTURE);
+    expect(extraction.measures.map((measure) => measure.kind)).toEqual([
+      "total-debt",
+      "ebitda",
+      "interest-expense",
+    ]);
+    expect(extraction.measures.map((measure) => measure.value.amount)).toEqual([420, 96.4, 31.5]);
+
+    for (const measure of extraction.measures) {
+      expect(measure.provenance.source).toBe("disclosure");
+
+      if (measure.provenance.source === "disclosure") {
+        expect(measure.provenance.evidence.quote.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("mints an id for every Measure, distinct within the Extraction", async () => {
+    const response = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await response.json());
+    const ids = extraction.measures.map((measure) => measure.id);
+
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) {
+      expect(id.startsWith(extraction.id)).toBe(true);
+    }
+  });
+
+  it("extracts from pasted text, citing the span it was drawn from", async () => {
+    const text = "For FY2023 adjusted EBITDA was $80.0 million on total debt of $360.0 million.";
+    const created = await postJson("/disclosures", { text });
+    const disclosure = DisclosureSchema.parse(await created.json());
+
+    const response = await postJson(`/disclosures/${disclosure.id}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await response.json());
+
+    expect(extraction.measures.map((measure) => measure.kind).sort()).toEqual([
+      "ebitda",
+      "total-debt",
+    ]);
+
+    for (const measure of extraction.measures) {
+      expect(measure.period).toBe("FY2023");
+
+      if (measure.provenance.source === "disclosure") {
+        const { quote, startOffset, endOffset } = measure.provenance.evidence;
+
+        expect(text.slice(startOffset, endOffset)).toBe(quote);
+      }
+    }
+  });
+
+  it("answers 404 for a Disclosure that does not exist", async () => {
+    const response = await postJson("/disclosures/disc-nope/extractions", {});
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("GET /extractions/:id", () => {
+  it("serves back the Extraction that was produced", async () => {
+    const created = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await created.json());
+
+    const response = await app().request(`/extractions/${extraction.id}`);
+
+    expect(response.status).toBe(200);
+    expect(ExtractionSchema.parse(await response.json())).toEqual(extraction);
+  });
+
+  it("answers 404 for an Extraction that does not exist", async () => {
+    const response = await app().request("/extractions/ext-999999");
+
+    expect(response.status).toBe(404);
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("not_found");
+  });
+});
+
+describe("the service itself", () => {
   it("reports itself healthy", async () => {
-    const response = await createApp().request("/health");
+    const response = await app().request("/health");
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ status: "ok" });
   });
 
-  it("answers an unknown path with 404", async () => {
-    const response = await createApp().request("/nothing-here");
+  it("answers an unknown path with the shared error body", async () => {
+    const response = await app().request("/nothing-here");
 
     expect(response.status).toBe(404);
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("not_found");
   });
 });
