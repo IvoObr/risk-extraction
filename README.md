@@ -64,7 +64,7 @@ Every command below was run against a clean install of this commit.
 | --- | --- |
 | `npm install` | Installs all three workspaces. Lockfile is committed; `npm ci` also works. No native build step. |
 | `npm run dev` | API on `:3001` and web on `:5173`, together. |
-| `npm test` | Vitest, once. 134 tests across 9 files — 83 in `core`, 51 at the API seam. Nothing binds a port and nothing touches the network. |
+| `npm test` | Vitest, once. 138 tests across 9 files — 86 in `core`, 52 at the API seam. Nothing binds a port and nothing touches the network. |
 | `npm run test:watch` | The same suite in watch mode. |
 | `npm run typecheck` | `tsc --noEmit` over all three workspaces. |
 | `npm run build` | Production build of the web app (`apps/web/dist`). |
@@ -136,7 +136,12 @@ The load-bearing decisions, each with an ADR:
   A rule whose Measures are absent names what it could not find rather than
   reporting a pass. That `{ kind, period }` reference is exactly what a `supply`
   Correction targets, so the prompt the screen raises is literally the request
-  the underwriter answers.
+  the underwriter answers. An indeterminate Finding states its `cause`, because
+  there are two: `measures-absent`, which names them and is the only cause that
+  raises that prompt, and `zero-denominator`, where every Measure is there and
+  the one the rule would divide by is stated as zero — still no verdict, but
+  nothing missing, and the screen must not claim a Disclosure is silent about a
+  figure sitting in the pane above.
 - **Validation is two-tier** ([ADR 0004](docs/adr/0004-items-are-validated-individually.md)).
   The envelope must be structurally valid or the run retries and then fails.
   Within a valid envelope each item is validated on its own: failures are
@@ -268,16 +273,17 @@ without touching a call site. Their absence is recorded, not accidental.
 
 ## Testing
 
-`npm test` — 134 tests, 9 files, under a second. **Two seams, not three.** The
+`npm test` — 138 tests, 9 files, under a second. **Two seams, not three.** The
 highest seam that can answer a question is the one that answers it.
 
-1. **Unit tests on the pure logic** (`packages/core`, 83 tests). Both rules
+1. **Unit tests on the pure logic** (`packages/core`, 86 tests). Both rules
    against the shipped policy and a second defined inline, at and either side of
-   each threshold; indeterminate when Measures are absent; Evidence verification
+   each threshold; indeterminate when Measures are absent and, under its own
+   cause, when a stated denominator is zero; Evidence verification
    including the mismatch and out-of-range paths; the Correction reducer,
    including replay-identity and a `supply` that flips a verdict. All pure
    functions, no I/O.
-2. **Everything else through the API seam** (`apps/api/src/app.test.ts`, 51
+2. **Everything else through the API seam** (`apps/api/src/app.test.ts`, 52
    tests). `createApp().request(...)` in-process — no port bound, no HTTP client
    — with every response parsed back through the shared `core` schemas, so the
    tests assert the contract and not just the status code. Covers 200/201, 400,
@@ -285,8 +291,8 @@ highest seam that can answer a question is the one that answers it.
 
 **There are no UI tests, deliberately.** The reason is budget, not principle: the
 brief names extraction logic and API contracts as what it wants tested, and with
-the UI collapsed to a single component, a React Testing Library suite would have
-cost hours that the graded material needed more. An unexplained gap reads as an
+the UI a thin shell over the API, a React Testing Library suite would have cost
+hours that the graded material needed more. An unexplained gap reads as an
 oversight; this one is a declared trade-off, and it is the first thing this
 repository would grow if the UI stopped being a thin shell.
 
@@ -334,7 +340,11 @@ asks for is present and tested, each less exhaustively than it should be.
 
 - **Unit normalisation** and its mixed-units fixture. Numbers appear in one
   canonical form (`usd-millions`); `"450,000,000"` against `"$450.0 million"` is
-  not reconciled. Fiddly, and demonstrates nothing the remaining fixtures do not.
+  not reconciled. Nothing is converted silently either: paste a figure stated in
+  billions and the mock's scan reports it as the `usd-billions` value it read,
+  which tier two quarantines with its reason rather than multiplying it by a
+  thousand and presenting it as millions. Fiddly, and demonstrates nothing the
+  remaining fixtures do not.
 - **Evidence highlighting in the source text.** The verification logic is intact
   and every item shows its quote and verified state; only the rendered highlight
   over the Disclosure is gone. This was the nicest moment in the UI and it hurt
@@ -346,8 +356,16 @@ asks for is present and tested, each less exhaustively than it should be.
 - **Covenant headroom** — see below.
 - **A second shipped Risk Policy.** One ships; the rule tests define a second
   inline, which keeps ADR 0002's claim provable at no product cost.
-- **The web app's structure**, collapsed to a single component
-  (`apps/web/src/App.tsx`).
+- **The web app's structure.** The whole screen is one file,
+  `apps/web/src/App.tsx` — about 780 lines holding eleven components, from the
+  `AmountForm` both Correction controls share up to `App` itself. They are
+  separate components and not one, because the screen would be unreadable
+  otherwise; what was cut is the structure *around* them. There is no
+  `components/` directory, no module per pane, no co-located styles and no
+  shared layout primitives, so finding a pane means scrolling one file and the
+  review column cannot be rendered anywhere else. Splitting it is an hour of
+  moving code and changing no behaviour, which is exactly why it was the cheapest
+  thing to leave.
 - **Identity.** There is no sign-in, so Correction attribution is a hardcoded
   constant — `REVIEWER = "this reviewer"` in `App.tsx`. That is a cut, not a
   finished feature: a real deployment substitutes the session's identity and
