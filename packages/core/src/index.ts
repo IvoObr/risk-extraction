@@ -1,8 +1,20 @@
 export { CreateDisclosureSchema, DisclosureSchema, createDisclosure } from "./disclosure.js";
 export type { CreateDisclosure, Disclosure } from "./disclosure.js";
 
-export { EvidenceSchema } from "./evidence.js";
-export type { Evidence } from "./evidence.js";
+export {
+  EVIDENCE_MISMATCH_REASONS,
+  EvidenceClaimSchema,
+  EvidenceMismatchReasonSchema,
+  EvidenceSchema,
+  EvidenceVerificationSchema,
+  verifyEvidence,
+} from "./evidence.js";
+export type {
+  Evidence,
+  EvidenceClaim,
+  EvidenceMismatchReason,
+  EvidenceVerification,
+} from "./evidence.js";
 
 export { ApiErrorCodeSchema, ApiErrorSchema, apiError, validationDetails } from "./errors.js";
 export type { ApiError, ApiErrorCode } from "./errors.js";

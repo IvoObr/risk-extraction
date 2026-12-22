@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { MeasureSchema } from "./measure.js";
 
+// Evidence on a Measure carries its verified state: a Measure cannot be
+// represented from a bare claim that was never checked against its Disclosure.
 const evidence = {
   quote: "total debt of $420.0 million",
   startOffset: 10,
   endOffset: 38,
+  verification: { verified: true },
 };
 
 describe("a Measure", () => {
