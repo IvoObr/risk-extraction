@@ -15,4 +15,5 @@
 - [ ] Links the glossary and the decision records
 - [ ] Discloses where AI assistance was used and links the session log
 - [ ] The session log shows the design decisions being taken before any code was written
+- [ ] The log comes from the design session, transcript `7b88baea-e490-4561-9879-b378d931df42`, in this project's Claude Code transcript directory — not from any implementation session
 - [ ] One repository URL satisfies every deliverable in the brief
