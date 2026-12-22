@@ -2,6 +2,7 @@
 
 Status: ready-for-agent
 Blocked by: 11
+Estimate: 0.75h
 
 ## Goal
 

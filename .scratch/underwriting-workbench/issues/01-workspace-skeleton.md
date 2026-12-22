@@ -1,6 +1,7 @@
 # Workspace skeleton
 
 Status: ready-for-agent
+Estimate: 0.5h
 
 ## Goal
 
