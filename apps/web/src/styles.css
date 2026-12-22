@@ -222,3 +222,39 @@ button:disabled {
 .verdict-indeterminate {
   color: var(--muted);
 }
+
+/*
+ * The control an indeterminate Finding raises. It sits inside the Finding it
+ * resolves rather than in a dialog of its own: the prompt names the Measure and
+ * the field beside it asks for that same Measure, so the request and the answer
+ * are read as one thing.
+ */
+.supply-control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+  margin-top: 0.5rem;
+}
+
+.supply-control label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.supply-control input {
+  font: inherit;
+  width: 9rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.supply-control .error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.85rem;
+}

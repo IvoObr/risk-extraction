@@ -1,5 +1,11 @@
-import type { Disclosure, Extraction, Finding } from "@workbench/core";
-import { ApiErrorSchema, DisclosureSchema, ExtractionSchema, FindingSchema } from "@workbench/core";
+import type { Correction, Disclosure, Extraction, Finding, MeasureRef, MeasureValue } from "@workbench/core";
+import {
+  ApiErrorSchema,
+  CorrectionSchema,
+  DisclosureSchema,
+  ExtractionSchema,
+  FindingSchema,
+} from "@workbench/core";
 import { z } from "zod";
 
 /**
@@ -67,6 +73,34 @@ export const createDisclosure = (text: string): Promise<Disclosure> =>
 
 export const runExtraction = (disclosureId: string): Promise<Extraction> =>
   request(`/disclosures/${disclosureId}/extractions`, ExtractionSchema, postJson({}));
+
+/**
+ * The Extraction as it stands: the immutable base with its Correction log
+ * reduced over it. Re-read after a Correction is recorded, so the Measures on
+ * screen are the ones the rules were evaluated against. The model's original
+ * output is a different read, `?raw=true`, which this screen does not make —
+ * the audit trail it serves is not something the review pane displays.
+ */
+export const fetchExtraction = (extractionId: string): Promise<Extraction> =>
+  request(`/extractions/${extractionId}`, ExtractionSchema);
+
+/**
+ * Records a `supply`: the underwriter asserting a figure the disclosure never
+ * stated, against the kind and period an indeterminate Finding named.
+ */
+export const supplyMeasure = (
+  extractionId: string,
+  input: {
+    readonly target: MeasureRef;
+    readonly value: MeasureValue;
+    readonly suppliedBy: string;
+  },
+): Promise<Correction> =>
+  request(
+    `/extractions/${extractionId}/corrections`,
+    CorrectionSchema,
+    postJson({ kind: "supply", ...input }),
+  );
 
 /**
  * Findings are a read of an Extraction under a named Risk Policy, so the policy

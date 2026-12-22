@@ -12,7 +12,7 @@ import { RULES, restsOnSuppliedMeasure } from "@workbench/core";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { analyse, fetchDisclosures, fetchFindings } from "./api.js";
+import { analyse, fetchDisclosures, fetchExtraction, fetchFindings, supplyMeasure } from "./api.js";
 import type { RequestState } from "./useRequest.js";
 import { useRequest } from "./useRequest.js";
 
@@ -111,7 +111,98 @@ const formatRatio = (ratio: number): string => `${ratio.toFixed(2)}x`;
 const describeMeasureRef = (ref: MeasureRef): string =>
   `${MEASURE_LABELS[ref.kind]} for ${ref.period}`;
 
-const FindingCard = ({ finding }: { finding: Finding }) => (
+/**
+ * Who the supplied figure is attributed to. There is no sign-in in this
+ * workbench, so the screen cannot name the person at it; what it can do is
+ * refuse to attribute the figure to the disclosure, which is the distinction
+ * ADR 0005 exists to keep. A real deployment replaces this with the session's
+ * identity and nothing else about the Correction changes.
+ */
+const SUPPLIED_BY = "this reviewer";
+
+/**
+ * The control an indeterminate Finding raises: one per Measure the rule could
+ * not find, asking for exactly that kind and period.
+ *
+ * Recording the Correction is only half of it — the screen then has to re-read
+ * the view and re-evaluate, because the figure the underwriter just asserted is
+ * now part of what the rules are judged on. Both are awaited here, so a failure
+ * in either is reported against the control the underwriter used rather than
+ * leaving the pane silently stale.
+ */
+const SupplyMeasureControl = ({
+  extractionId,
+  target,
+  onSupplied,
+}: {
+  extractionId: string;
+  target: MeasureRef;
+  onSupplied: () => Promise<void>;
+}) => {
+  const [amount, setAmount] = useState("");
+
+  const supply = useRequest(
+    useCallback(
+      async (figure: number) => {
+        await supplyMeasure(extractionId, {
+          target,
+          value: { amount: figure, unit: "usd-millions" },
+          suppliedBy: SUPPLIED_BY,
+        });
+
+        await onSupplied();
+      },
+      [extractionId, target, onSupplied],
+    ),
+  );
+
+  const figure = Number(amount);
+  const isUsable = amount.trim() !== "" && Number.isFinite(figure);
+
+  return (
+    <form
+      className="supply-control"
+      onSubmit={(event) => {
+        event.preventDefault();
+
+        if (isUsable) {
+          void supply.start(figure);
+        }
+      }}
+    >
+      <label>
+        <span>{describeMeasureRef(target)}, in $m</span>
+        <input
+          type="number"
+          step="any"
+          value={amount}
+          placeholder="e.g. 95.0"
+          onChange={(event) => {
+            setAmount(event.target.value);
+          }}
+        />
+      </label>
+      <button type="submit" disabled={!isUsable || supply.state.status === "loading"}>
+        {supply.state.status === "loading" ? "Supplying…" : "Supply this figure"}
+      </button>
+      {supply.state.status === "error" ? (
+        <p className="error" role="alert">
+          {supply.state.message}
+        </p>
+      ) : null}
+    </form>
+  );
+};
+
+const FindingCard = ({
+  finding,
+  extractionId,
+  onSupplied,
+}: {
+  finding: Finding;
+  extractionId: string;
+  onSupplied: () => Promise<void>;
+}) => (
   <li className="item">
     <div className="item-head">
       <span className="item-name">{RULES[finding.ruleId].label}</span>
@@ -122,12 +213,23 @@ const FindingCard = ({ finding }: { finding: Finding }) => (
     </div>
     {finding.verdict === "indeterminate" ? (
       // ADR 0003: the verdict names what it could not find, so the prompt an
-      // underwriter answers is the Measure the rule actually needs. Ticket 06
-      // turns this into a control that supplies it.
-      <p className="supplied">
-        Could not reach a verdict: this disclosure does not state{" "}
-        {finding.missing.map(describeMeasureRef).join(", or ")}.
-      </p>
+      // underwriter answers is the Measure the rule actually needs — and the
+      // control beside it supplies exactly that kind and period.
+      <>
+        <p className="supplied">
+          Could not reach a verdict: this disclosure does not state{" "}
+          {finding.missing.map(describeMeasureRef).join(", or ")}. Supply the figure to
+          resolve it.
+        </p>
+        {finding.missing.map((ref) => (
+          <SupplyMeasureControl
+            key={`${ref.kind}-${ref.period}`}
+            extractionId={extractionId}
+            target={ref}
+            onSupplied={onSupplied}
+          />
+        ))}
+      </>
     ) : (
       <p className="supplied">
         {formatRatio(finding.ratio)} against a {finding.threshold.bound} of{" "}
@@ -149,13 +251,27 @@ const FindingCard = ({ finding }: { finding: Finding }) => (
  * the verdicts are still loading, and a failed evaluation must not read as a
  * failed extraction.
  */
-const FindingsPane = ({ extractionId }: { extractionId: string }) => {
+const FindingsPane = ({
+  extractionId,
+  onCorrection,
+}: {
+  extractionId: string;
+  onCorrection: () => Promise<void>;
+}) => {
   const findings = useRequest(fetchFindings);
   const start = findings.start;
 
   useEffect(() => {
     void start(extractionId, POLICY_NAME);
   }, [start, extractionId]);
+
+  // A Correction invalidates two reads, not one: these verdicts, and the
+  // Measures pane above them. Both are re-run from here, because this is where
+  // the Correction is recorded and neither read can tell on its own that the
+  // view it is showing has moved on.
+  const refresh = useCallback(async () => {
+    await Promise.all([start(extractionId, POLICY_NAME), onCorrection()]);
+  }, [start, extractionId, onCorrection]);
 
   if (findings.state.status === "loading" || findings.state.status === "idle") {
     return (
@@ -180,7 +296,12 @@ const FindingsPane = ({ extractionId }: { extractionId: string }) => {
   return (
     <ul className="items">
       {findings.state.data.map((finding) => (
-        <FindingCard key={`${finding.period}-${finding.ruleId}`} finding={finding} />
+        <FindingCard
+          key={`${finding.period}-${finding.ruleId}`}
+          finding={finding}
+          extractionId={extractionId}
+          onSupplied={refresh}
+        />
       ))}
     </ul>
   );
@@ -212,6 +333,12 @@ const CovenantCard = ({ covenant }: { covenant: Covenant }) => (
 export const App = () => {
   const corpus = useRequest(fetchDisclosures);
   const extraction = useRequest(analyse);
+  // The reduced view, re-read after a Correction. The extraction POST already
+  // answers with the view — a brand-new Extraction has an empty log — so this
+  // is not fetched up front; it is how the screen catches up once an
+  // underwriter has supplied something.
+  const view = useRequest(fetchExtraction);
+  const startView = view.start;
 
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [text, setText] = useState("");
@@ -233,6 +360,25 @@ export const App = () => {
       void loadCorpus();
     }
   }, [settled, loadCorpus]);
+
+  /**
+   * What the review column shows: the re-read view when there is one for the
+   * Extraction currently on screen, and otherwise the answer the extraction
+   * POST gave. Comparing the ids is what keeps a view fetched for a previous
+   * Extraction from being shown against this one.
+   */
+  const displayed: RequestState<Extraction> =
+    settled.status === "success" &&
+    view.state.status === "success" &&
+    view.state.data.id === settled.data.id
+      ? { status: "success", data: view.state.data }
+      : settled;
+
+  const refreshView = useCallback(async () => {
+    if (settled.status === "success") {
+      await startView(settled.data.id);
+    }
+  }, [settled, startView]);
 
   const disclosures: readonly Disclosure[] =
     corpus.state.status === "success" ? corpus.state.data : [];
@@ -329,7 +475,7 @@ export const App = () => {
           {/* A failed extraction is retried from here, over the same text: the
               provider is non-deterministic in principle, so trying again is a
               real answer and not just a way to see the same error twice. */}
-          <ReviewPanes state={extraction.state} onRetry={run} />
+          <ReviewPanes state={displayed} onRetry={run} onCorrection={refreshView} />
         </div>
       </div>
     </main>
@@ -339,9 +485,11 @@ export const App = () => {
 const ReviewPanes = ({
   state,
   onRetry,
+  onCorrection,
 }: {
   state: RequestState<Extraction>;
   onRetry: () => void;
+  onCorrection: () => Promise<void>;
 }) => {
   if (state.status === "idle") {
     return <p className="muted">No analysis yet. Pick a disclosure and run one.</p>;
@@ -388,6 +536,11 @@ const ReviewPanes = ({
       {/* The Extraction also carries whatever tier two quarantined, with the
           reason. The pane that would list it was cut (spec, "Cut from scope":
           "The rejected-items pane") — the data is in the API response. */}
+      {/* The Measures are the view's, not the base Extraction's: a figure an
+          underwriter supplied sits here beside the ones the disclosure stated,
+          told apart by its provenance rather than by being listed apart. What
+          the model originally produced is still retrievable from the API
+          (`?raw=true`); this pane is the working view, not the audit trail. */}
       <section aria-labelledby="measures-heading">
         <h2 id="measures-heading">Measures</h2>
         {extraction.measures.length === 0 ? (
@@ -421,7 +574,7 @@ const ReviewPanes = ({
 
       <section aria-labelledby="findings-heading">
         <h2 id="findings-heading">Findings</h2>
-        <FindingsPane extractionId={extraction.id} />
+        <FindingsPane extractionId={extraction.id} onCorrection={onCorrection} />
       </section>
 
       <p className="muted">
