@@ -1,0 +1,178 @@
+/* Deliberately plain: the brief excuses the UI from being elaborate, and the
+   effort is in the domain core and the extraction boundary. */
+
+:root {
+  --ink: #1b1f23;
+  --muted: #5b6672;
+  --line: #d8dee4;
+  --paper: #ffffff;
+  --wash: #f6f8fa;
+  --accent: #0b4f6c;
+  --bad: #9b2226;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--wash);
+}
+
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+header h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.4rem;
+}
+
+header p {
+  margin: 0 0 1.5rem;
+  color: var(--muted);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+section {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1rem 1.1rem;
+  margin-bottom: 1rem;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.picker,
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.picker label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.3rem 0;
+  cursor: pointer;
+}
+
+textarea {
+  width: 100%;
+  font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  resize: vertical;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+button {
+  font: inherit;
+  padding: 0.45rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.item {
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0;
+}
+
+.item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.item-head {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+}
+
+.item-name {
+  font-weight: 600;
+}
+
+.item-period {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.item-value {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.evidence {
+  margin: 0.5rem 0 0;
+}
+
+.evidence blockquote {
+  margin: 0;
+  padding: 0.4rem 0.7rem;
+  border-left: 3px solid var(--line);
+  background: var(--wash);
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.evidence figcaption,
+.item-id {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--bad);
+}
+
+.supplied {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
