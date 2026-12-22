@@ -2,6 +2,8 @@ import {
   ApiErrorSchema,
   DisclosureSchema,
   ExtractionSchema,
+  FindingSchema,
+  RiskPolicySchema,
   createFixtureExtractionProvider,
 } from "@workbench/core";
 import { describe, expect, it } from "vitest";
@@ -199,5 +201,110 @@ describe("the service itself", () => {
 
     expect(response.status).toBe(404);
     expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("not_found");
+  });
+});
+
+describe("GET /policies", () => {
+  it("lists the Risk Policy that ships", async () => {
+    const response = await app().request("/policies");
+
+    expect(response.status).toBe(200);
+
+    const policies = RiskPolicySchema.array().parse(
+      (await response.json() as { policies: unknown }).policies,
+    );
+
+    expect(policies.map((policy) => policy.name)).toEqual(["veritas-standard-v1"]);
+    expect(policies[0]?.thresholds.map((threshold) => threshold.ruleId)).toEqual([
+      "leverage",
+      "interest-coverage",
+    ]);
+  });
+});
+
+describe("GET /extractions/:id/findings", () => {
+  const findingsFor = async (extractionId: string) => {
+    const response = await app().request(
+      `/extractions/${extractionId}/findings?policy=veritas-standard-v1`,
+    );
+
+    return {
+      status: response.status,
+      body: (await response.json()) as { findings?: unknown },
+    };
+  };
+
+  it("evaluates the clean fixture against the named policy", async () => {
+    const created = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await created.json());
+
+    const { status, body } = await findingsFor(extraction.id);
+
+    expect(status).toBe(200);
+
+    const findings = FindingSchema.array().parse(body.findings);
+
+    // 420.0 / 96.4 = 4.36x against a 4.50x maximum; 96.4 / 31.5 = 3.06x
+    // against a 2.50x minimum. Both inside the policy.
+    expect(
+      findings.map((finding) => [finding.ruleId, finding.verdict, finding.period]),
+    ).toEqual([
+      ["leverage", "compliant", "FY2024"],
+      ["interest-coverage", "compliant", "FY2024"],
+    ]);
+
+    for (const finding of findings) {
+      expect(finding.policy).toEqual({ name: "veritas-standard-v1", version: "1.0.0" });
+      expect(finding.threshold.ruleId).toBe(finding.ruleId);
+    }
+  });
+
+  it("is a read: asking twice gives the same answer and stores nothing", async () => {
+    const created = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await created.json());
+
+    const first = await findingsFor(extraction.id);
+    const second = await findingsFor(extraction.id);
+
+    expect(second).toEqual(first);
+
+    // The Extraction the Findings were read from is unchanged by having been
+    // evaluated: Extractions are immutable (ADR 0001) and evaluation is a GET.
+    const after = await app().request(`/extractions/${extraction.id}`);
+
+    expect(ExtractionSchema.parse(await after.json())).toEqual(extraction);
+  });
+
+  it("answers 404 for an Extraction that does not exist", async () => {
+    const { status, body } = await findingsFor("ext-999999");
+
+    expect(status).toBe(404);
+    expect(ApiErrorSchema.parse(body).error.code).toBe("not_found");
+  });
+
+  it("answers 404 for a Risk Policy it does not ship", async () => {
+    const created = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await created.json());
+
+    const response = await app().request(
+      `/extractions/${extraction.id}/findings?policy=house-conservative`,
+    );
+
+    expect(response.status).toBe(404);
+
+    const error = ApiErrorSchema.parse(await response.json()).error;
+
+    expect(error.code).toBe("not_found");
+    expect(error.message).toContain("house-conservative");
+  });
+
+  it("answers 400 when no policy is named, rather than choosing one", async () => {
+    const created = await postJson(`/disclosures/${CLEAN_FIXTURE}/extractions`, {});
+    const extraction = ExtractionSchema.parse(await created.json());
+
+    const response = await app().request(`/extractions/${extraction.id}/findings`);
+
+    expect(response.status).toBe(400);
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("invalid_request");
   });
 });
