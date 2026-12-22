@@ -2,11 +2,11 @@
 
 Status: ready-for-agent
 Blocked by: 02, 06
-Estimate: 0.75h
+Estimate: 0.5h
 
 ## Goal
 
-The `ExtractionProvider` interface, the fixture-backed mock, and the four-Disclosure corpus from the spec. Numbers appear in one canonical form; no unit normalisation.
+The `ExtractionProvider` interface, the fixture-backed mock, and the four-Disclosure corpus from the spec. Numbers appear in one canonical form; no unit normalisation. The mock is the only implementation.
 
 ## Acceptance criteria
 

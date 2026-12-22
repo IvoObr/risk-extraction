@@ -23,9 +23,11 @@ npm workspaces:
 Deliberately deep in the domain core and the extraction boundary; deliberately
 thin in the UI, which the brief excuses from being elaborate. Target ~6.5h.
 
-Scope was narrowed from the fuller design once that was costed at ~13h. What was
-cut, and why it was safe to cut, is recorded under "Cut from scope" below. The
-README states the allocation and the cuts rather than leaving them implied.
+The fuller design costed at ~13h and a first narrowing at ~11.75h, both against a
+brief suggesting 6. Holding 6.5h therefore required cutting into material the
+brief names as distinguishing a high-performing submission. What was cut, and the
+reasoning for where the cuts fell, is recorded under "Cut from scope" below. The
+README states this plainly rather than presenting the result as the whole design.
 
 ## Domain decisions
 
@@ -34,9 +36,9 @@ README states the allocation and the cuts rather than leaving them implied.
 - A Measure carries Provenance: extracted (with Evidence) or supplied by an
   underwriter (no Evidence). See ADR 0005.
 - Evidence carries a verbatim quote plus character offsets into the Disclosure.
-  The boundary asserts the text at those offsets equals the quote; on mismatch it
-  relocates the quote by search, and failing that marks the Evidence unverified
-  rather than discarding the item.
+  The boundary asserts the text at those offsets equals the quote; on mismatch the
+  Evidence is marked unverified and the item is kept. No attempt is made to
+  relocate a misplaced quote.
 - Extractions are immutable. Corrections are appended and reduced over the base
   to produce the view that is displayed and evaluated. See ADR 0001.
 - Corrections are a discriminated union: `replace` targets an item id minted at
@@ -55,19 +57,18 @@ README states the allocation and the cuts rather than leaving them implied.
 
 ## Extraction boundary
 
-- `ExtractionProvider` interface with two implementations: a fixture-backed mock
-  (the default, the only one used in tests) and a minimal adapter for an
-  OpenAI-compatible local endpoint — a documented stub, never required and never
-  exercised in CI, present to show the interface carries more than one
-  implementation. No paid API is needed at any point.
+- `ExtractionProvider` interface with one implementation, a fixture-backed mock.
+  The interface exists so a real provider can be dropped in, and the README
+  documents how, but no second implementation ships. No paid API is needed at any
+  point, and nothing in the suite reaches the network.
 - Validation is two-tier: the envelope must be structurally valid or the run
   retries and then fails; each Measure and Covenant is validated individually,
   with failures quarantined into a rejected list carrying their reason. See ADR
   0004.
-- Retries: up to 3 attempts, exponential backoff from ~150ms with jitter, bounded
-  by a ~10s total deadline, on transient provider errors, timeouts and invalid
-  envelopes. An envelope that fails identically twice is deterministic, so stop
-  early. Item-level rejections never retry.
+- Retries: up to 3 attempts with a fixed delay, on transient provider errors,
+  timeouts and invalid envelopes. Item-level rejections never retry. Exponential
+  backoff, jitter, a total deadline and early-stop on a repeated deterministic
+  failure were all cut; the README names them as the obvious next increment.
 - The mock injects latency and failures deterministically from a seed plus
   config, so tests reproduce exactly and a failure can be summoned on demand
   during a walkthrough.
@@ -81,6 +82,11 @@ unit normalisation is attempted.
 2. One where EBITDA is never stated, driving an indeterminate Finding.
 3. Output citing a quote absent from the source, exercising Evidence verification.
 4. A malformed envelope, exercising retry-then-fail.
+
+## Persistence
+
+Module-level maps, no repository interface. The README states the caveat and that
+a repository seam is what the code would grow first.
 
 ## API
 
@@ -121,22 +127,44 @@ listed; both exist in the API response. See "Cut from scope".
 
 ## Testing
 
+Reduced in breadth, not in kind: every layer the brief names still has tests, but
+each covers the representative case rather than the full matrix.
+
 - `core`: both rules against the shipped policy and a second defined inline,
-  threshold boundaries, indeterminate when Measures are absent, Evidence
+  each threshold boundary, indeterminate when Measures are absent, Evidence
   verification including the mismatch path, and the Correction reducer including a
   `supply` that flips a verdict.
-- Extraction boundary: valid output, invalid envelope, item quarantined, timeout,
-  provider error, retry-then-succeed.
-- API: in-process injection, no port bound, asserting status codes and that
-  response bodies parse against the shared schemas.
+- Extraction boundary: valid output, invalid envelope exhausting retries, and an
+  item quarantined. Timeout and retry-then-succeed are cut.
+- API: in-process injection, no port bound, covering 200, 400, 422 and 502, with
+  responses parsed against the shared schemas.
 - No UI tests. The README states this omission and why.
 
 ## Cut from scope
 
-Costed at ~13h as originally designed, then narrowed to ~6.5h against a brief
-suggesting 6. The cuts fall on the frontend and the edges, never on the four
-things the brief names as graded: error handling, domain decomposition,
-extraction tests and API contract tests.
+Costed at ~13h as designed, ~11.75h after a first narrowing, against a brief
+suggesting 6. Holding ~6.5h meant the frontend and the edges were not enough, so
+some of what the brief names as graded was cut too. Where that happened it was
+depth rather than kind: every layer the brief asks for is present and tested, each
+less exhaustively than it should be.
+
+Covenants were deliberately **not** cut despite no rule consuming them: the brief
+asks underwriters to "inspect extracted structured covenants alongside raw
+evidence citations", so they are a named deliverable.
+
+Cut from the graded material:
+
+- **Retry sophistication.** Three attempts with a fixed delay, instead of
+  exponential backoff with jitter, a total deadline, and early-stop on a repeated
+  deterministic failure.
+- **Evidence relocation.** A quote whose offsets do not match is marked unverified
+  rather than being searched for in the source.
+- **Test breadth.** Representative cases per layer rather than the full matrix;
+  timeout and retry-then-succeed paths untested.
+- **The second provider implementation.** The interface ships with the mock alone.
+- **The repository seam.** Module-level maps.
+
+Cut from the frontend and the edges:
 
 - **Unit normalisation** and its mixed-units fixture. Fiddly, and demonstrates
   nothing the remaining fixtures do not.
@@ -152,7 +180,7 @@ extraction tests and API contract tests.
   and the rule is a short addition on top — belongs in the README rather than being
   left for a reviewer to wonder about.
 - **A second shipped Risk Policy.** The second policy lives in the tests instead.
-- **The local-LLM adapter**, reduced to a documented stub.
+- **The web app's structure**, collapsed to a single component.
 
 ## Delivery
 
