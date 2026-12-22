@@ -21,8 +21,11 @@ npm workspaces:
 ## Effort allocation
 
 Deliberately deep in the domain core and the extraction boundary; deliberately
-thin in the UI, which the brief excuses from being elaborate. Target ~8h. The
-README states this allocation and its reasoning rather than leaving it implied.
+thin in the UI, which the brief excuses from being elaborate. Target ~6.5h.
+
+Scope was narrowed from the fuller design once that was costed at ~13h. What was
+cut, and why it was safe to cut, is recorded under "Cut from scope" below. The
+README states the allocation and the cuts rather than leaving them implied.
 
 ## Domain decisions
 
@@ -36,24 +39,27 @@ README states this allocation and its reasoning rather than leaving it implied.
   rather than discarding the item.
 - Extractions are immutable. Corrections are appended and reduced over the base
   to produce the view that is displayed and evaluated. See ADR 0001.
-- Corrections are a discriminated union: `replace` and `flag` target an item id
-  minted at extraction time; `supply` targets a Measure kind and period, because
-  the item it creates does not exist yet.
+- Corrections are a discriminated union: `replace` targets an item id minted at
+  extraction time; `supply` targets a Measure kind and period, because the item it
+  creates does not exist yet.
 - Thresholds live in a named, versioned Risk Policy passed into evaluation. Every
-  Finding records the policy and threshold that produced it. See ADR 0002.
+  Finding records the policy and threshold that produced it. One policy ships,
+  `veritas-standard-v1`; the rule tests define a second inline so that differing
+  thresholds over identical Measures are shown to yield differing verdicts. See
+  ADR 0002.
 - A Finding is compliant, in breach, or indeterminate; indeterminate names the
   Measures it could not find. See ADR 0003.
-- Rules: leverage (Debt-to-EBITDA), interest coverage (EBITDA over interest
-  expense), and covenant headroom (each disclosed Covenant against the Measure it
-  governs). Two policies, `veritas-standard-v1` and `veritas-conservative-v1`,
-  differing only in thresholds.
+- Rules: leverage (Debt-to-EBITDA) and interest coverage (EBITDA over interest
+  expense). Covenants are extracted, validated and displayed, but no rule consumes
+  them.
 
 ## Extraction boundary
 
 - `ExtractionProvider` interface with two implementations: a fixture-backed mock
-  (the default, the only one used in tests) and an adapter for an
-  OpenAI-compatible local endpoint, documented but never required and never
-  exercised in CI. No paid API is needed at any point.
+  (the default, the only one used in tests) and a minimal adapter for an
+  OpenAI-compatible local endpoint — a documented stub, never required and never
+  exercised in CI, present to show the interface carries more than one
+  implementation. No paid API is needed at any point.
 - Validation is two-tier: the envelope must be structurally valid or the run
   retries and then fails; each Measure and Covenant is validated individually,
   with failures quarantined into a rejected list carrying their reason. See ADR
@@ -68,14 +74,13 @@ README states this allocation and its reasoning rather than leaving it implied.
 
 ## Fixture corpus
 
-Six Disclosures, chosen adversarially:
+Four Disclosures, chosen adversarially. Numbers appear in one canonical form; no
+unit normalisation is attempted.
 
-1. A clean debt-schedule footnote.
+1. A clean debt-schedule footnote, including Covenants.
 2. One where EBITDA is never stated, driving an indeterminate Finding.
-3. A covenant-only passage with no Measures.
-4. Figures in prose with mixed units: "$450.0 million" against "450,000,000".
-5. Output citing a quote absent from the source, exercising Evidence verification.
-6. A malformed envelope, exercising retry-then-fail.
+3. Output citing a quote absent from the source, exercising Evidence verification.
+4. A malformed envelope, exercising retry-then-fail.
 
 ## API
 
@@ -104,23 +109,50 @@ policy.
 
 ## Web
 
-One screen, no router. Disclosure picker and textarea on the left; the Disclosure
-with Evidence highlighted in the middle; Measures, Covenants, rejected items and
-Findings on the right with inline correct, flag and supply controls. Request state
-is a hand-rolled discriminated union (`idle | loading | success | error`) behind a
-small fetch hook — no data-fetching library, because the loading and error states
-are part of what is being assessed.
+One screen, no router. Disclosure picker and textarea on the left; Measures,
+Covenants and Findings on the right, each extracted item showing its Evidence
+quote inline with its verified state. Correct and supply controls on each item.
+Request state is a hand-rolled discriminated union
+(`idle | loading | success | error`) behind a small fetch hook — no data-fetching
+library, because the loading and error states are part of what is being assessed.
+
+The source text is not rendered with highlighted spans, and rejected items are not
+listed; both exist in the API response. See "Cut from scope".
 
 ## Testing
 
-- `core`: every rule against both policies, threshold boundaries, indeterminate
-  when Measures are absent, Evidence verification including the mismatch path,
-  and the Correction reducer including a `supply` that flips a verdict.
+- `core`: both rules against the shipped policy and a second defined inline,
+  threshold boundaries, indeterminate when Measures are absent, Evidence
+  verification including the mismatch path, and the Correction reducer including a
+  `supply` that flips a verdict.
 - Extraction boundary: valid output, invalid envelope, item quarantined, timeout,
   provider error, retry-then-succeed.
 - API: in-process injection, no port bound, asserting status codes and that
   response bodies parse against the shared schemas.
 - No UI tests. The README states this omission and why.
+
+## Cut from scope
+
+Costed at ~13h as originally designed, then narrowed to ~6.5h against a brief
+suggesting 6. The cuts fall on the frontend and the edges, never on the four
+things the brief names as graded: error handling, domain decomposition,
+extraction tests and API contract tests.
+
+- **Unit normalisation** and its mixed-units fixture. Fiddly, and demonstrates
+  nothing the remaining fixtures do not.
+- **Evidence highlighting in the source text.** The verification logic is intact
+  and each item shows its quote and verified state; only the rendered highlight is
+  gone.
+- **The rejected-items pane.** Two-tier validation still quarantines items and the
+  API still returns them; the UI does not render them.
+- **The `flag` Correction kind.** `replace` and `supply` carry the review loop.
+- **Covenant headroom.** This is the cut with a real cost: Covenants are extracted
+  and displayed but nothing evaluates them, so the obvious question is why they are
+  modelled at all. The answer — that the schema and extraction are the hard part
+  and the rule is a short addition on top — belongs in the README rather than being
+  left for a reviewer to wonder about.
+- **A second shipped Risk Policy.** The second policy lives in the tests instead.
+- **The local-LLM adapter**, reduced to a documented stub.
 
 ## Delivery
 

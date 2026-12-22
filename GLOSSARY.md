@@ -44,8 +44,7 @@ _Avoid_: citation, quote, source, provenance
 
 **Correction**:
 An underwriter's judgement recorded against one item of an Extraction: replacing
-its value, supplying a value the Extraction lacks, or flagging the item as wrong
-without offering a replacement.
+its value, or supplying a value the Extraction lacks.
 _Avoid_: edit, fix, override, feedback
 
 **Risk Policy**:
@@ -62,7 +61,3 @@ The verdict of a Finding whose rule could not reach a conclusion because the
 Measures it depends on were absent, as distinct from a borrower found compliant.
 _Avoid_: unknown, n/a, inconclusive, skipped
 
-**Headroom**:
-The margin between a Measure and the threshold of a Covenant that governs it:
-how far the borrower is from breaching a term they disclosed themselves.
-_Avoid_: slack, buffer, margin, cushion
