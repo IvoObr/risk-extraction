@@ -4,9 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `npm install` succeeds from a clean clone with no native build step
-- [ ] `npm test` runs and passes
-- [ ] The API service and the web app each import a symbol from the domain core and typecheck
-- [ ] One command starts both the API service and the web app
+- [x] `npm install` succeeds from a clean clone with no native build step
+- [x] `npm test` runs and passes
+- [x] The API service and the web app each import a symbol from the domain core and typecheck
+- [x] One command starts both the API service and the web app
+
+## Comments
+
+Closed on integration branch `feat/underwriting-workbench`; last commit for this ticket `3209bd0`. Reviewed on the Standards and Spec axes after all nine landed, with the findings applied in `review/fixes` (merged). Final state: 138 tests, typecheck and build clean.

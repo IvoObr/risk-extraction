@@ -4,13 +4,17 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A rule whose Measures are absent returns indeterminate naming them, never compliant
-- [ ] The fixture with no stated EBITDA produces an indeterminate Finding
-- [ ] An indeterminate Finding renders as a prompt naming the Measure it could not find
-- [ ] An underwriter can supply that Measure from the prompt
-- [ ] A supplied Measure appears with underwriter provenance, carries no citation, and says why it has none
-- [ ] The Finding re-evaluates to a real verdict on screen, marked as resting on a supplied Measure
-- [ ] The base Extraction is never mutated; the view is derived from it plus the Correction log
-- [ ] Replaying the same Correction log twice yields an identical view
+- [x] A rule whose Measures are absent returns indeterminate naming them, never compliant
+- [x] The fixture with no stated EBITDA produces an indeterminate Finding
+- [x] An indeterminate Finding renders as a prompt naming the Measure it could not find
+- [x] An underwriter can supply that Measure from the prompt
+- [x] A supplied Measure appears with underwriter provenance, carries no citation, and says why it has none
+- [x] The Finding re-evaluates to a real verdict on screen, marked as resting on a supplied Measure
+- [x] The base Extraction is never mutated; the view is derived from it plus the Correction log
+- [x] Replaying the same Correction log twice yields an identical view
+
+## Comments
+
+Closed on integration branch `feat/underwriting-workbench`; last commit for this ticket `a71158c`. Reviewed on the Standards and Spec axes after all nine landed, with the findings applied in `review/fixes` (merged). Final state: 138 tests, typecheck and build clean.

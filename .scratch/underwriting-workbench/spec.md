@@ -1,6 +1,6 @@
 # Underwriting Workbench
 
-Status: ready-for-agent
+Status: done
 
 A full-stack TypeScript workbench that ingests unstructured corporate financial
 Disclosures, extracts structured Measures and Covenants with traceable Evidence,

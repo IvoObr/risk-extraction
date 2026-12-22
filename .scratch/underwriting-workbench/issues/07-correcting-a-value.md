@@ -4,10 +4,14 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] An underwriter can replace the value of an extracted Measure from the review pane
-- [ ] The view updates to show the corrected value
-- [ ] The model's original output remains retrievable, unchanged
-- [ ] A Correction targeting an item that does not exist is rejected with 422
-- [ ] The Correction log is only ever appended to
+- [x] An underwriter can replace the value of an extracted Measure from the review pane
+- [x] The view updates to show the corrected value
+- [x] The model's original output remains retrievable, unchanged
+- [x] A Correction targeting an item that does not exist is rejected with 422
+- [x] The Correction log is only ever appended to
+
+## Comments
+
+Closed on integration branch `feat/underwriting-workbench`; last commit for this ticket `f5cc330`. Reviewed on the Standards and Spec axes after all nine landed, with the findings applied in `review/fixes` (merged). Final state: 138 tests, typecheck and build clean.
