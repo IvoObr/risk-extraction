@@ -50,7 +50,8 @@ const inputFor = (measure: Measure): FindingInput => ({
   drawnFrom: measure.provenance.drawnFrom,
 });
 
-const satisfies = (threshold: Threshold, ratio: number): boolean =>
+/** Whether a computed ratio sits on the compliant side of the policy's threshold. */
+const isWithinThreshold = (threshold: Threshold, ratio: number): boolean =>
   threshold.bound === "maximum" ? ratio <= threshold.limit : ratio >= threshold.limit;
 
 /**
@@ -68,40 +69,54 @@ export const evaluateRule = (rule: Rule, { policy, measures, period }: Evaluatio
     throw new Error(`Risk Policy '${policy.name}' sets no threshold for rule '${rule.id}'`);
   }
 
-  const common = { ruleId: rule.id, period, policy: policyRef(policy), threshold };
+  const head = { ruleId: rule.id, period, policy: policyRef(policy), threshold };
   const found = (kind: MeasureKind) =>
     measures.find((measure) => measure.kind === kind && measure.period === period);
 
   const numerator = found(rule.numerator);
   const denominator = found(rule.denominator);
 
-  // A denominator of zero is reported the same way as an absent one: the rule
-  // has nothing to divide by either way, so it cannot reach a conclusion, and
-  // the useful response is the same prompt for a figure it can use.
-  const numeratorMissing = numerator === undefined;
-  const denominatorMissing = denominator === undefined || denominator.value.amount === 0;
+  const numeratorRef: MeasureRef = { kind: rule.numerator, period };
+  const denominatorRef: MeasureRef = { kind: rule.denominator, period };
 
-  if (numeratorMissing || denominatorMissing) {
-    const numeratorRef: MeasureRef = { kind: rule.numerator, period };
-    const denominatorRef: MeasureRef = { kind: rule.denominator, period };
-
+  // Absent Measures first, and named: that is the cause an underwriter can
+  // answer, and a Measure stated for some other period is absent for this one.
+  if (numerator === undefined || denominator === undefined) {
     return {
-      ...common,
+      ...head,
       verdict: "indeterminate",
       inputs: [numerator, denominator].filter((present) => present !== undefined).map(inputFor),
-      missing: numeratorMissing
-        ? denominatorMissing
-          ? [numeratorRef, denominatorRef]
-          : [numeratorRef]
-        : [denominatorRef],
+      cause: {
+        kind: "measures-absent",
+        missing:
+          numerator === undefined
+            ? denominator === undefined
+              ? [numeratorRef, denominatorRef]
+              : [numeratorRef]
+            : [denominatorRef],
+      },
+    };
+  }
+
+  // A stated zero is indeterminate for the same reason — there is nothing to
+  // divide by — but not for the same cause, and the Finding says which. Folding
+  // it into `missing` had the screen claim the Disclosure does not state a
+  // Measure the Extraction is holding, and offer to supply a figure already
+  // there.
+  if (denominator.value.amount === 0) {
+    return {
+      ...head,
+      verdict: "indeterminate",
+      inputs: [inputFor(numerator), inputFor(denominator)],
+      cause: { kind: "zero-denominator", denominator: denominatorRef },
     };
   }
 
   const ratio = numerator.value.amount / denominator.value.amount;
 
   return {
-    ...common,
-    verdict: satisfies(threshold, ratio) ? "compliant" : "in-breach",
+    ...head,
+    verdict: isWithinThreshold(threshold, ratio) ? "compliant" : "in-breach",
     inputs: [inputFor(numerator), inputFor(denominator)],
     ratio,
   };

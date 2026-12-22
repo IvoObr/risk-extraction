@@ -893,7 +893,10 @@ describe("an indeterminate Finding resolved by supplying a Measure", () => {
 
     expect(leverage).toMatchObject({
       verdict: "indeterminate",
-      missing: [{ kind: "ebitda", period: "FY2024" }],
+      cause: {
+        kind: "measures-absent",
+        missing: [{ kind: "ebitda", period: "FY2024" }],
+      },
     });
   });
 

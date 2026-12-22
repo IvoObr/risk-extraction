@@ -136,7 +136,10 @@ describe("a supply Correction against the rule that could not reach a verdict", 
 
     expect(finding).toMatchObject({
       verdict: "indeterminate",
-      missing: [{ kind: "ebitda", period: "FY2024" }],
+      cause: {
+        kind: "measures-absent",
+        missing: [{ kind: "ebitda", period: "FY2024" }],
+      },
     });
   });
 

@@ -23,14 +23,14 @@ export type {
 export {
   FindingInputSchema,
   FindingSchema,
+  IndeterminateCauseSchema,
   MeasureRefSchema,
   restsOnSuppliedMeasure,
 } from "./finding.js";
 export type {
-  ConcludedFinding,
   Finding,
   FindingInput,
-  IndeterminateFinding,
+  IndeterminateCause,
   MeasureRef,
 } from "./finding.js";
 
@@ -129,13 +129,11 @@ export {
   ProvenanceSchema,
 } from "./measure.js";
 export type {
-  ExtractedProvenance,
   Measure,
   MeasureKind,
   MeasureValue,
   Period,
   Provenance,
-  SuppliedProvenance,
 } from "./measure.js";
 
 export { runExtraction } from "./pipeline.js";

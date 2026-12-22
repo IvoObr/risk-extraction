@@ -53,9 +53,6 @@ export const ProvenanceSchema = z.discriminatedUnion("drawnFrom", [
 
 export type Provenance = z.infer<typeof ProvenanceSchema>;
 
-export type ExtractedProvenance = Extract<Provenance, { drawnFrom: "disclosure" }>;
-export type SuppliedProvenance = Extract<Provenance, { drawnFrom: "underwriter" }>;
-
 /**
  * A Measure as it appears in an Extraction: identified, so a Correction can
  * target it, and never without its Provenance.

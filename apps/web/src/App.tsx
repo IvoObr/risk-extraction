@@ -5,6 +5,7 @@ import type {
   EvidenceMismatchReason,
   Extraction,
   Finding,
+  IndeterminateCause,
   Measure,
   MeasureRef,
 } from "@workbench/core";
@@ -68,7 +69,7 @@ const MISMATCH_LABELS: Record<EvidenceMismatchReason, string> = {
  * stated. Searching the source for where the quote really sits is cut from
  * scope (spec, Cut from scope), so there is no relocation to render.
  */
-export const EvidenceFigure = ({ evidence }: { evidence: Evidence }) => {
+export const EvidenceBlock = ({ evidence }: { evidence: Evidence }) => {
   const { verification } = evidence;
 
   return (
@@ -222,7 +223,7 @@ const MeasureCard = ({
       <span className="item-value">{formatAmount(measure)}</span>
     </div>
     {measure.provenance.drawnFrom === "disclosure" ? (
-      <EvidenceFigure evidence={measure.provenance.evidence} />
+      <EvidenceBlock evidence={measure.provenance.evidence} />
     ) : (
       <p className="supplied">
         Supplied by {measure.provenance.suppliedBy}; no passage supports it.
@@ -295,6 +296,56 @@ const SupplyMeasureControl = ({
   />
 );
 
+/**
+ * Why a rule reached no verdict, and what the underwriter can do about it.
+ *
+ * The two causes read differently on purpose. An absent Measure is something
+ * only a human can supply, so the Finding names it and raises the control that
+ * supplies exactly that kind and period (ADR 0003) — the prompt is literally
+ * the request. A denominator the Disclosure states as zero is not missing: the
+ * Measure is on screen above with its own Evidence, so saying "this disclosure
+ * does not state EBITDA" would be false and offering to supply it would be
+ * offering to supply a figure that is already there. If that zero is wrong it
+ * is a `replace` on the Measure card, not a `supply` here.
+ */
+const IndeterminateDetail = ({
+  cause,
+  extractionId,
+  onSupplied,
+}: {
+  cause: IndeterminateCause;
+  extractionId: string;
+  onSupplied: () => Promise<void>;
+}) => {
+  if (cause.kind === "zero-denominator") {
+    return (
+      <p className="supplied">
+        Could not reach a verdict: this disclosure states{" "}
+        {describeMeasureRef(cause.denominator)} as zero, so the rule has nothing
+        to divide by. Correct that figure on its measure above if it is wrong.
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <p className="supplied">
+        Could not reach a verdict: this disclosure does not state{" "}
+        {cause.missing.map(describeMeasureRef).join(", or ")}. Supply the figure
+        to resolve it.
+      </p>
+      {cause.missing.map((ref) => (
+        <SupplyMeasureControl
+          key={`${ref.kind}-${ref.period}`}
+          extractionId={extractionId}
+          target={ref}
+          onSupplied={onSupplied}
+        />
+      ))}
+    </>
+  );
+};
+
 const FindingCard = ({
   finding,
   extractionId,
@@ -313,24 +364,11 @@ const FindingCard = ({
       </span>
     </div>
     {finding.verdict === "indeterminate" ? (
-      // ADR 0003: the verdict names what it could not find, so the prompt an
-      // underwriter answers is the Measure the rule actually needs — and the
-      // control beside it supplies exactly that kind and period.
-      <>
-        <p className="supplied">
-          Could not reach a verdict: this disclosure does not state{" "}
-          {finding.missing.map(describeMeasureRef).join(", or ")}. Supply the
-          figure to resolve it.
-        </p>
-        {finding.missing.map((ref) => (
-          <SupplyMeasureControl
-            key={`${ref.kind}-${ref.period}`}
-            extractionId={extractionId}
-            target={ref}
-            onSupplied={onSupplied}
-          />
-        ))}
-      </>
+      <IndeterminateDetail
+        cause={finding.cause}
+        extractionId={extractionId}
+        onSupplied={onSupplied}
+      />
     ) : (
       <p className="supplied">
         {formatRatio(finding.ratio)} against a {finding.threshold.bound} of{" "}
@@ -429,7 +467,7 @@ const CovenantCard = ({ covenant }: { covenant: Covenant }) => (
         x
       </span>
     </div>
-    <EvidenceFigure evidence={covenant.evidence} />
+    <EvidenceBlock evidence={covenant.evidence} />
     <p className="item-id">{covenant.id}</p>
   </li>
 );

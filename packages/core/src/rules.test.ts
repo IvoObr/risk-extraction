@@ -179,7 +179,10 @@ describe("a rule whose Measures are absent", () => {
 
     expect(finding).toMatchObject({
       verdict: "indeterminate",
-      missing: [{ kind: "ebitda", period: "FY2024" }],
+      cause: {
+        kind: "measures-absent",
+        missing: [{ kind: "ebitda", period: "FY2024" }],
+      },
     });
   });
 
@@ -200,10 +203,13 @@ describe("a rule whose Measures are absent", () => {
 
     expect(finding).toMatchObject({
       verdict: "indeterminate",
-      missing: [
-        { kind: "total-debt", period: "FY2024" },
-        { kind: "ebitda", period: "FY2024" },
-      ],
+      cause: {
+        kind: "measures-absent",
+        missing: [
+          { kind: "total-debt", period: "FY2024" },
+          { kind: "ebitda", period: "FY2024" },
+        ],
+      },
       inputs: [],
     });
   });
@@ -217,7 +223,10 @@ describe("a rule whose Measures are absent", () => {
 
     expect(finding).toMatchObject({
       verdict: "indeterminate",
-      missing: [{ kind: "ebitda", period: "FY2024" }],
+      cause: {
+        kind: "measures-absent",
+        missing: [{ kind: "ebitda", period: "FY2024" }],
+      },
     });
   });
 
@@ -236,16 +245,63 @@ describe("a rule whose Measures are absent", () => {
     expect(restsOnSuppliedMeasure(finding)).toBe(true);
   });
 
-  it("cannot divide by a stated zero either, and asks for the same figure", () => {
-    const finding = findingFor(
-      VERITAS_STANDARD_V1,
-      [measure("total-debt", 450), measure("ebitda", 0)],
-      "leverage",
-    );
+});
+
+/**
+ * A denominator the Disclosure does state, as zero. Still indeterminate —
+ * there is nothing to divide by — but nothing is absent, and a Finding that
+ * said otherwise would have the screen claim the Disclosure does not state a
+ * Measure the Extraction is holding.
+ */
+describe("a rule whose denominator is stated as zero", () => {
+  const zeroEbitda = [measure("total-debt", 450), measure("ebitda", 0)];
+
+  it("is indeterminate rather than compliant, in breach, or infinite", () => {
+    const finding = findingFor(VERITAS_STANDARD_V1, zeroEbitda, "leverage");
+
+    expect(finding.verdict).toBe("indeterminate");
+  });
+
+  it("states the zero denominator as its cause, and names no absent Measure", () => {
+    const finding = findingFor(VERITAS_STANDARD_V1, zeroEbitda, "leverage");
 
     expect(finding).toMatchObject({
       verdict: "indeterminate",
-      missing: [{ kind: "ebitda", period: "FY2024" }],
+      cause: {
+        kind: "zero-denominator",
+        denominator: { kind: "ebitda", period: "FY2024" },
+      },
+    });
+
+    if (finding.verdict === "indeterminate") {
+      expect(finding.cause.kind).not.toBe("measures-absent");
+    }
+  });
+
+  it("records both Measures as inputs, because it found both", () => {
+    const finding = findingFor(VERITAS_STANDARD_V1, zeroEbitda, "leverage");
+
+    expect(finding.inputs.map((input) => input.kind)).toEqual([
+      "total-debt",
+      "ebitda",
+    ]);
+  });
+
+  it("names the absent Measure instead when one is genuinely absent too", () => {
+    // Both wrong at once: EBITDA is stated as zero and interest expense is not
+    // stated at all. What an underwriter can act on is the absent one.
+    const finding = evaluateRule(RULES["interest-coverage"], {
+      policy: VERITAS_STANDARD_V1,
+      measures: [measure("ebitda", 0)],
+      period: "FY2024",
+    });
+
+    expect(finding).toMatchObject({
+      verdict: "indeterminate",
+      cause: {
+        kind: "measures-absent",
+        missing: [{ kind: "interest-expense", period: "FY2024" }],
+      },
     });
   });
 });
