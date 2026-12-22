@@ -1,5 +1,6 @@
-import type { ApiError, ExtractionProvider, RetryPolicy } from "@workbench/core";
+import type { ApiError, Correction, Extraction, ExtractionProvider, RetryPolicy } from "@workbench/core";
 import {
+  CorrectionRequestSchema,
   CreateDisclosureSchema,
   DEFAULT_RETRY_POLICY,
   InvalidEnvelopeError,
@@ -9,6 +10,8 @@ import {
   createFixtureExtractionProvider,
   evaluate,
   findRiskPolicy,
+  mintId,
+  reduceCorrections,
   riskPolicies,
   runExtraction,
   validationDetails,
@@ -16,8 +19,10 @@ import {
 import { Hono } from "hono";
 
 import {
+  appendCorrection,
   findDisclosure,
   findExtraction,
+  listCorrections,
   listDisclosures,
   saveDisclosure,
   saveExtraction,
@@ -65,9 +70,17 @@ const providerFailure = (error: unknown): ApiError | undefined => {
  * attaches it to a real socket.
  *
  * Failures answer with the shared error body from `core`, so the client parses
- * them as strictly as it parses successes. Endpoints arrive with the ticket
- * that needs them: Corrections and `?raw=true` with ticket 06.
+ * them as strictly as it parses successes.
  */
+/**
+ * The view of an Extraction an underwriter reads and the rules are evaluated
+ * against: the immutable base with its Correction log reduced over the top
+ * (ADR 0001). Derived on every read rather than stored, so the base and the log
+ * are the only state and the two can never disagree.
+ */
+const viewOf = (extraction: Extraction): Extraction =>
+  reduceCorrections(extraction, listCorrections(extraction.id));
+
 export const createApp = ({
   provider = createFixtureExtractionProvider(),
   retry = DEFAULT_RETRY_POLICY,
@@ -130,13 +143,62 @@ export const createApp = ({
     }
   });
 
+  // The reduced view by default, the model's original output under
+  // `?raw=true`. Both are served from the same stored Extraction: the base is
+  // never written over, so what the provider produced stays retrievable however
+  // many Corrections have been recorded against it (ADR 0001).
   app.get("/extractions/:id", (c) => {
     const id = c.req.param("id");
     const extraction = findExtraction(id);
 
-    return extraction === undefined
-      ? c.json(apiError("not_found", `No Extraction with id '${id}'`), 404)
-      : c.json(extraction);
+    if (extraction === undefined) {
+      return c.json(apiError("not_found", `No Extraction with id '${id}'`), 404);
+    }
+
+    return c.json(c.req.query("raw") === "true" ? extraction : viewOf(extraction));
+  });
+
+  /**
+   * Records one underwriter judgement against an Extraction. A POST because it
+   * creates state, and 201 with the Correction as recorded — its id and the
+   * time it was recorded are the service's to mint, not the caller's.
+   *
+   * The log is only ever appended to: a Correction that turns out to be wrong
+   * is answered by recording another, never by editing or dropping this one.
+   */
+  app.post("/extractions/:id/corrections", async (c) => {
+    const id = c.req.param("id");
+    const extraction = findExtraction(id);
+
+    if (extraction === undefined) {
+      return c.json(apiError("not_found", `No Extraction with id '${id}'`), 404);
+    }
+
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const parsed = CorrectionRequestSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return c.json(
+        apiError("invalid_request", "Correction body failed validation", [
+          ...validationDetails(parsed.error),
+        ]),
+        400,
+      );
+    }
+
+    // A `supply` names a kind and a period rather than an item, so there is no
+    // item for it to miss: the Measure it describes is one the Extraction does
+    // not have, which is the whole point of it. Ticket 07's `replace` targets
+    // an id minted at extraction time and so does need checking against the
+    // base here, answering 422 when the Extraction holds no such item.
+    const correction: Correction = {
+      id: mintId("corr"),
+      extractionId: id,
+      recordedAt: new Date().toISOString(),
+      ...parsed.data,
+    };
+
+    return c.json(appendCorrection(correction), 201);
   });
 
   app.get("/policies", (c) => c.json({ policies: riskPolicies }));
@@ -171,9 +233,10 @@ export const createApp = ({
       return c.json(apiError("not_found", `No Risk Policy named '${name}'`), 404);
     }
 
-    // Ticket 06 evaluates the view the Correction log reduces to in place of
-    // `extraction.measures`; the call itself does not change.
-    return c.json({ findings: evaluate(policy, extraction.measures) });
+    // The reduced view, not the base: a Measure an underwriter supplied is part
+    // of what the rules are evaluated against, which is how a Correction
+    // resolves an indeterminate Finding (ADR 0003).
+    return c.json({ findings: evaluate(policy, viewOf(extraction).measures) });
   });
 
   app.notFound((c) => c.json(apiError("not_found", `No route for ${c.req.path}`), 404));

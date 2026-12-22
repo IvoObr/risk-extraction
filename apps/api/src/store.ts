@@ -1,4 +1,4 @@
-import type { Disclosure, Extraction } from "@workbench/core";
+import type { Correction, Disclosure, Extraction } from "@workbench/core";
 import { fixtureDisclosures } from "@workbench/core";
 
 /**
@@ -32,4 +32,26 @@ export const saveExtraction = (extraction: Extraction): Extraction => {
   extractions.set(extraction.id, extraction);
 
   return extraction;
+};
+
+/**
+ * The Correction log, keyed by the Extraction each judgement was recorded
+ * against. Append-only (ADR 0001): there is deliberately no way from here to
+ * remove a Correction or to write over one, because the pairing of what the
+ * model claimed with what the underwriter decided is the audit trail, and an
+ * entry that can be edited is not one.
+ */
+const corrections = new Map<string, Correction[]>();
+
+/** The log for one Extraction, in the order it was recorded. */
+export const listCorrections = (extractionId: string): readonly Correction[] =>
+  corrections.get(extractionId) ?? [];
+
+export const appendCorrection = (correction: Correction): Correction => {
+  const log = corrections.get(correction.extractionId) ?? [];
+
+  log.push(correction);
+  corrections.set(correction.extractionId, log);
+
+  return correction;
 };

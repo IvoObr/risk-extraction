@@ -1,11 +1,13 @@
 import type { ExtractionProvider, ExtractionRequest } from "@workbench/core";
 import {
   ApiErrorSchema,
+  CorrectionSchema,
   DisclosureSchema,
   ExtractionSchema,
   FindingSchema,
   RiskPolicySchema,
   createFixtureExtractionProvider,
+  restsOnSuppliedMeasure,
 } from "@workbench/core";
 import { describe, expect, it } from "vitest";
 
@@ -24,6 +26,7 @@ const app = () =>
 const CLEAN_FIXTURE = "disc-clean-debt-schedule";
 const UNVERIFIED_FIXTURE = "disc-quote-absent-from-source";
 const MALFORMED_FIXTURE = "disc-malformed-envelope";
+const NO_EBITDA_FIXTURE = "disc-ebitda-never-stated";
 
 const postJson = (path: string, body: unknown) =>
   app().request(path, {
@@ -717,5 +720,160 @@ describe("an envelope carrying one invalid Covenant", () => {
       },
     ]);
     expect(counted.attempts).toEqual([1]);
+  });
+});
+
+/**
+ * The journey ticket 06 exists for, through the API seam: a disclosure that
+ * cannot support a verdict, the prompt that names what is missing, the
+ * Correction that answers it, and the verdict that results — with the base
+ * Extraction still retrievable as the provider produced it.
+ */
+describe("an indeterminate Finding resolved by supplying a Measure", () => {
+  const extractNoEbitda = async () => {
+    const created = await postJson(`/disclosures/${NO_EBITDA_FIXTURE}/extractions`, {});
+
+    return ExtractionSchema.parse(await created.json());
+  };
+
+  const findingsFor = async (extractionId: string) =>
+    FindingSchema.array().parse(
+      (
+        (await (
+          await app().request(`/extractions/${extractionId}/findings?policy=veritas-standard-v1`)
+        ).json()) as { findings: unknown }
+      ).findings,
+    );
+
+  const supplyEbitda = (extractionId: string, amount: number) =>
+    postJson(`/extractions/${extractionId}/corrections`, {
+      kind: "supply",
+      target: { kind: "ebitda", period: "FY2024" },
+      value: { amount, unit: "usd-millions" },
+      suppliedBy: "j.okafor",
+    });
+
+  it("evaluates to indeterminate, naming the Measure the disclosure never states", async () => {
+    const extraction = await extractNoEbitda();
+    const findings = await findingsFor(extraction.id);
+
+    expect(findings.map((finding) => finding.verdict)).toEqual([
+      "indeterminate",
+      "indeterminate",
+    ]);
+
+    const leverage = findings.find((finding) => finding.ruleId === "leverage");
+
+    expect(leverage).toMatchObject({
+      verdict: "indeterminate",
+      missing: [{ kind: "ebitda", period: "FY2024" }],
+    });
+  });
+
+  it("records a supply Correction and answers it as recorded", async () => {
+    const extraction = await extractNoEbitda();
+    const response = await supplyEbitda(extraction.id, 95);
+
+    expect(response.status).toBe(201);
+
+    const correction = CorrectionSchema.parse(await response.json());
+
+    expect(correction).toMatchObject({
+      kind: "supply",
+      extractionId: extraction.id,
+      target: { kind: "ebitda", period: "FY2024" },
+      suppliedBy: "j.okafor",
+    });
+  });
+
+  it("serves the supplied Measure in the view, with underwriter Provenance", async () => {
+    const extraction = await extractNoEbitda();
+
+    await supplyEbitda(extraction.id, 95);
+
+    const view = ExtractionSchema.parse(
+      await (await app().request(`/extractions/${extraction.id}`)).json(),
+    );
+    const ebitda = view.measures.find((measure) => measure.kind === "ebitda");
+
+    expect(ebitda).toMatchObject({
+      value: { amount: 95, unit: "usd-millions" },
+      provenance: { source: "underwriter", suppliedBy: "j.okafor" },
+    });
+  });
+
+  it("keeps the model's original output retrievable under ?raw=true", async () => {
+    const extraction = await extractNoEbitda();
+
+    await supplyEbitda(extraction.id, 95);
+
+    const raw = ExtractionSchema.parse(
+      await (await app().request(`/extractions/${extraction.id}?raw=true`)).json(),
+    );
+
+    // ADR 0001: the Extraction is not edited in place, so the pairing of what
+    // the model claimed with what the underwriter decided survives.
+    expect(raw).toEqual(extraction);
+    expect(raw.measures.map((measure) => measure.kind)).toEqual([
+      "total-debt",
+      "interest-expense",
+    ]);
+  });
+
+  it("re-evaluates to a real verdict that rests on the supplied Measure", async () => {
+    const extraction = await extractNoEbitda();
+
+    await supplyEbitda(extraction.id, 95);
+
+    const findings = await findingsFor(extraction.id);
+    const leverage = findings.find((finding) => finding.ruleId === "leverage");
+
+    if (leverage === undefined) {
+      throw new Error("No leverage Finding");
+    }
+
+    // 380.0 / 95.0 = 4.00x against a 4.50x maximum.
+    expect(leverage).toMatchObject({ verdict: "compliant", ratio: 4 });
+    expect(restsOnSuppliedMeasure(leverage)).toBe(true);
+  });
+
+  it("appends to the log rather than writing over it, the latest supply in force", async () => {
+    const extraction = await extractNoEbitda();
+
+    await supplyEbitda(extraction.id, 95);
+    await supplyEbitda(extraction.id, 76);
+
+    const findings = await findingsFor(extraction.id);
+
+    // 380.0 / 76.0 = 5.00x: the second judgement is the one in force, and it
+    // takes the borrower past the ceiling the first left them inside.
+    expect(findings.find((finding) => finding.ruleId === "leverage")).toMatchObject({
+      verdict: "in-breach",
+      ratio: 5,
+    });
+  });
+
+  it("answers 400 for a Correction body that fails validation", async () => {
+    const extraction = await extractNoEbitda();
+    const response = await postJson(`/extractions/${extraction.id}/corrections`, {
+      kind: "supply",
+      target: { kind: "ebitda", period: "FY2024" },
+      value: { amount: 95, unit: "usd-billions" },
+      suppliedBy: "j.okafor",
+    });
+
+    expect(response.status).toBe(400);
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe("invalid_request");
+  });
+
+  it("answers 404 for a Correction against an Extraction that does not exist", async () => {
+    const response = await postJson("/extractions/ext-999999/corrections", {
+      kind: "supply",
+      target: { kind: "ebitda", period: "FY2024" },
+      value: { amount: 95, unit: "usd-millions" },
+      suppliedBy: "j.okafor",
+    });
+
+    expect(response.status).toBe(404);
   });
 });
