@@ -127,18 +127,23 @@ listed; both exist in the API response. See "Cut from scope".
 
 ## Testing
 
-Reduced in breadth, not in kind: every layer the brief names still has tests, but
-each covers the representative case rather than the full matrix.
+Two seams, not three. The highest seam that can answer a question is the one that
+answers it, and the fewer seams the better.
 
-- `core`: both rules against the shipped policy and a second defined inline,
-  each threshold boundary, indeterminate when Measures are absent, Evidence
-  verification including the mismatch path, and the Correction reducer including a
-  `supply` that flips a verdict.
-- Extraction boundary: valid output, invalid envelope exhausting retries, and an
-  item quarantined. Timeout and retry-then-succeed are cut.
-- API: in-process injection, no port bound, covering 200, 400, 422 and 502, with
-  responses parsed against the shared schemas.
+- **Pure logic, unit-tested directly.** Both rules against the shipped policy and a
+  second defined inline, each threshold boundary, indeterminate when Measures are
+  absent, Evidence verification including the mismatch path, and the Correction
+  reducer including a `supply` that flips a verdict. These are pure functions with
+  no I/O, and the brief names extraction-logic tests explicitly.
+- **Everything else through the API seam.** In-process injection, no port bound,
+  covering 200, 400 and 502, with responses parsed against the shared schemas. The
+  provider failure paths — an invalid envelope exhausting retries, an item
+  quarantined — are exercised here rather than in a separate suite against the
+  pipeline, since the mock's failure injection is configurable from outside.
 - No UI tests. The README states this omission and why.
+
+Reduced in breadth, not in kind: every layer the brief names still has tests, each
+covering the representative case rather than the full matrix.
 
 ## Cut from scope
 
@@ -161,6 +166,8 @@ Cut from the graded material:
   rather than being searched for in the source.
 - **Test breadth.** Representative cases per layer rather than the full matrix;
   timeout and retry-then-succeed paths untested.
+- **A dedicated suite at the extraction-boundary seam.** Collapsed into the API
+  seam; the pipeline is covered through the endpoints that drive it, not directly.
 - **The second provider implementation.** The interface ships with the mock alone.
 - **The repository seam.** Module-level maps.
 

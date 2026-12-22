@@ -30,6 +30,10 @@ material back: `## Cut from scope` in the spec lists it, and the README document
 
 ### TDD seams
 
-Tests first for tickets 04, 05, 06 and 08 — pure logic whose acceptance criteria are
-already phrased as assertions. Implement directly for 01, 02, 03, 10, 11, 13, 17 and
-18, writing the tests a ticket asks for alongside the code.
+Tests first for the pure logic — the rule engine, the Correction reducer, Evidence
+verification — whose acceptance criteria are already phrased as assertions.
+Implement directly for the skeleton, schemas, persistence, API wiring, web app and
+docs, writing the tests a ticket asks for alongside the code.
+
+Two test seams only: unit tests on that pure logic, everything else through the API
+seam in-process. Don't add a third suite against the extraction pipeline.
